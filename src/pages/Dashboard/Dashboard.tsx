@@ -185,6 +185,7 @@ export const Dashboard: React.FC = () => {
             </Form.Select>
             <Button
               variant="primary"
+              className="text-nowrap"
               hidden={!showOpenMonth}
               onClick={handleOnOpenMonth}
             >
