@@ -16,6 +16,7 @@ interface AuthStore {
 }
 
 const TOKEN_KEY = "cc_token";
+const USER_KEY = "cc_user";
 
 const setAxiosAuthHeader = (token: string | null) => {
   if (token) {
@@ -25,13 +26,33 @@ const setAxiosAuthHeader = (token: string | null) => {
   }
 };
 
-// Rehydrate token from localStorage on app start
+const clearAuth = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  setAxiosAuthHeader(null);
+};
+
+// Rehydrate token and user from localStorage on app start
 const storedToken = localStorage.getItem(TOKEN_KEY);
+const storedUser = localStorage.getItem(USER_KEY);
 setAxiosAuthHeader(storedToken);
+
+// Global 401 interceptor — clears auth and redirects to login on expired/invalid token
+axios.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      clearAuth();
+      useAuthStore.setState({ token: null, user: null });
+      window.location.href = "/login";
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const useAuthStore = create<AuthStore>((set) => ({
   token: storedToken,
-  user: null,
+  user: storedUser ? JSON.parse(storedUser) : null,
 
   login: async (email: string, password: string) => {
     const { data } = await axios.post(
@@ -39,13 +60,13 @@ export const useAuthStore = create<AuthStore>((set) => ({
       { email, password }
     );
     localStorage.setItem(TOKEN_KEY, data.access_token);
+    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
     setAxiosAuthHeader(data.access_token);
     set({ token: data.access_token, user: data.user });
   },
 
   logout: () => {
-    localStorage.removeItem(TOKEN_KEY);
-    setAxiosAuthHeader(null);
+    clearAuth();
     set({ token: null, user: null });
   },
 }));
