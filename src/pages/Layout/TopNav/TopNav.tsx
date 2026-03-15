@@ -1,58 +1,56 @@
-/* eslint-disable jsx-a11y/anchor-is-valid */
 import React from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuthStore } from "../../../stores/auth.store";
 
-export const TopNav: React.FC = () => {
+interface TopNavProps {
+  onToggle: () => void;
+}
+
+export const TopNav: React.FC<TopNavProps> = ({ onToggle }) => {
+  const logout = useAuthStore((state) => state.logout);
+  const user = useAuthStore((state) => state.user);
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
   return (
     <nav className="sb-topnav navbar navbar-expand navbar-dark bg-dark">
-      {/* <!-- Navbar Brand--> */}
-      <a className="navbar-brand ps-3" href="index.html">
-        Cuentas Claras
-      </a>
-      {/* <!-- Sidebar Toggle--> */}
       <button
-        className="btn btn-link btn-sm order-1 order-lg-0 me-4 me-lg-0"
+        className="btn btn-link btn-sm me-2 ms-3"
         id="sidebarToggle"
+        onClick={onToggle}
       >
         <i className="fas fa-bars"></i>
       </button>
-      {/* <!-- Navbar Search--> */}
-      {/* <form className="d-none d-md-inline-block form-inline ms-auto me-0 me-md-3 my-2 my-md-0"></form> */}
-      {/* <!-- Navbar--> */}
-      {/* <ul className="navbar-nav ms-auto ms-md-0 me-3 me-lg-4">
+      <a className="navbar-brand" href="/">
+        Cuentas Claras
+      </a>
+      <ul className="navbar-nav ms-auto me-3">
         <li className="nav-item dropdown">
           <a
             className="nav-link dropdown-toggle"
+            href="#"
             id="navbarDropdown"
+            role="button"
             data-bs-toggle="dropdown"
             aria-expanded="false"
           >
-            <i className="fas fa-user fa-fw"></i>
+            <i className="fas fa-user fa-fw me-1"></i>
+            <span className="d-none d-md-inline">{user?.name}</span>
           </a>
-          <ul
-            className="dropdown-menu dropdown-menu-end"
-            aria-labelledby="navbarDropdown"
-          >
+          <ul className="dropdown-menu dropdown-menu-end" aria-labelledby="navbarDropdown">
             <li>
-              <a className="dropdown-item" href="#!">
-                Settings
-              </a>
-            </li>
-            <li>
-              <a className="dropdown-item" href="#!">
-                Activity Log
-              </a>
-            </li>
-            <li>
-              <hr className="dropdown-divider" />
-            </li>
-            <li>
-              <a className="dropdown-item" href="#!">
-                Logout
-              </a>
+              <button className="dropdown-item text-danger" onClick={handleLogout}>
+                <i className="fas fa-right-from-bracket me-2"></i>
+                Cerrar sesión
+              </button>
             </li>
           </ul>
         </li>
-      </ul> */}
+      </ul>
     </nav>
   );
 };

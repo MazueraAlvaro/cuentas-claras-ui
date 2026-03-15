@@ -15,7 +15,7 @@ export const ExpensesTable: React.FC<ExpensesTableProps> = ({
   const expenses = useExpensesStore((state) => state.expenses);
 
   return (
-    <Table striped bordered hover>
+    <Table striped bordered hover responsive>
       <thead>
         <tr>
           <th>#</th>

@@ -78,8 +78,6 @@ export const Transactions: React.FC = () => {
   const [fromDate, setFrom] = useState<Date>(getDateRange().startDate);
   const [toDate, setTo] = useState<Date>(getDateRange().endDate);
 
-  const creditCardNumRows = Math.ceil(creditCards.length / 2);
-
   const handleChange =
     (func: React.Dispatch<React.SetStateAction<Date>>) => (date: Date) =>
       func(date);
@@ -157,35 +155,35 @@ export const Transactions: React.FC = () => {
 
   return (
     <>
-      <div className="d-flex justify-content-between">
+      <div className="d-flex flex-column flex-md-row justify-content-between">
         <h1 className="mt-4">Transacciones</h1>
-        <div className="mt-4 d-flex justify-content-between gap-3">
-          <MonthPicker
-            initialValue={getDateRange().startDate}
-            onChange={handleChange(setFrom)}
-            label="Desde"
-            maxDetail="month"
-          />
-          <MonthPicker
-            initialValue={getDateRange().endDate}
-            onChange={handleChange(setTo)}
-            label="Hasta"
-            maxDetail="month"
-          />
+        <div className="mt-4 d-flex flex-wrap gap-3">
+          <div style={{ width: "170px" }}>
+            <MonthPicker
+              initialValue={getDateRange().startDate}
+              onChange={handleChange(setFrom)}
+              label="Desde"
+              maxDetail="month"
+            />
+          </div>
+          <div style={{ width: "170px" }}>
+            <MonthPicker
+              initialValue={getDateRange().endDate}
+              onChange={handleChange(setTo)}
+              label="Hasta"
+              maxDetail="month"
+            />
+          </div>
         </div>
       </div>
       <ol className="breadcrumb mb-4">
         <li className="breadcrumb-item active">Transacciones</li>
       </ol>
-      <Row
-        style={{
-          maxHeight: creditCardNumRows * 170 + creditCardNumRows * 15 + "px",
-        }}
-      >
-        <Col md={6}>
+      <Row className="mb-3">
+        <Col xs={12} md={6}>
           <Row>
             {creditCards.map((card) => (
-              <Col md={6} key={card.id}>
+              <Col xs={6} key={card.id}>
                 <Card
                   className="mb-3"
                   border={card.id === selectedCard?.id ? "primary" : "none"}
@@ -221,18 +219,10 @@ export const Transactions: React.FC = () => {
             ))}
           </Row>
         </Col>
-        <Col md={6}>
+        <Col xs={12} md={6}>
           <Card className="">
             <Card.Body
               className="overflow-auto mb-0 pb-0 mt-0 pt-0"
-              style={{
-                maxHeight:
-                  creditCards.length > 0
-                    ? creditCardNumRows * 170 +
-                      (creditCardNumRows - 1) * 16 +
-                      "px"
-                    : "0px",
-              }}
             >
               <Table size="sm" hover responsive className="mb-0 mt-0">
                 <thead>

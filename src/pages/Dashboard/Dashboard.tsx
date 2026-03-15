@@ -165,8 +165,8 @@ export const Dashboard: React.FC = () => {
         <li className="breadcrumb-item active">Pandel de Inicio</li>
       </ol>
       <Card className="mb-4">
-        <Card.Header className="d-flex justify-content-between">
-          <Card.Title className="m-0 pt-2">
+        <Card.Header className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <Card.Title className="m-0">
             <i className="fas fa-calendar me-1"></i>
             Mes{" "}
             {Intl.DateTimeFormat("es-CO", { month: "long" })
@@ -175,43 +175,34 @@ export const Dashboard: React.FC = () => {
               " " +
               selectedMonth.slice(0, 4)}
           </Card.Title>
-          <div>
-            <div className="d-flex justify-content-between">
-              <div>
-                <Button
-                  className="me-1"
-                  variant="primary"
-                  size="lg"
-                  hidden={!showOpenMonth}
-                  onClick={handleOnOpenMonth}
-                >
-                  Abrir Mes
-                </Button>
-                <Button
-                  className="me-1"
-                  variant="danger"
-                  size="lg"
-                  hidden={!month || month?.status === MonthStatus.CLOSE}
-                  onClick={handleOnCloseMonth}
-                >
-                  Cerrar Mes
-                </Button>
-              </div>
-              <div>
-                <Form.Select
-                  onChange={handleSelectMonthChange}
-                  value={selectedMonth}
-                  size="lg"
-                >
-                  {getMonthsOptions()}
-                </Form.Select>
-              </div>
-            </div>
+          <div className="d-flex flex-column flex-sm-row gap-2 align-items-sm-center">
+            <Form.Select
+              onChange={handleSelectMonthChange}
+              value={selectedMonth}
+              size="sm"
+            >
+              {getMonthsOptions()}
+            </Form.Select>
+            <Button
+              variant="primary"
+              hidden={!showOpenMonth}
+              onClick={handleOnOpenMonth}
+            >
+              Abrir Mes
+            </Button>
+            <Button
+              variant="danger"
+              className="text-nowrap"
+              hidden={!month || month?.status === MonthStatus.CLOSE}
+              onClick={handleOnCloseMonth}
+            >
+              Cerrar Mes
+            </Button>
           </div>
         </Card.Header>
         <Card.Body>
           <Row>
-            <Col sm={6}>
+            <Col xs={12} xl={6}>
               {month && (
                 <MonthExpensesTable
                   monthExpenses={month.monthExpenses}
@@ -224,7 +215,7 @@ export const Dashboard: React.FC = () => {
                 />
               )}
             </Col>
-            <Col sm={6}>
+            <Col xs={12} xl={6}>
               {month && (
                 <MonthIncomesTable
                   monthIncomes={month.monthIncomes}
