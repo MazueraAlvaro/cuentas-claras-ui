@@ -10,6 +10,13 @@ import {
   ExpenseType,
 } from "../../../interfaces/expenses.interface";
 import { env } from "../../../config/env";
+import { CreditCard } from "../../../interfaces/creditCard.interface";
+import {
+  FREQUENCY_LABELS,
+  Frequency,
+  MONTH_LABELS,
+  needsAnchorMonth,
+} from "../../../interfaces/frequency.enum";
 
 interface ExpenseFormProps {
   expense: Expense | null;
@@ -28,6 +35,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
   };
 
   const [expenseTypes, setExpenseTypes] = useState<ExpenseType[]>([]);
+  const [creditCards, setCreditCards] = useState<CreditCard[]>([]);
 
   const getInitialValues = (): ExpenseInitialValues => {
     if (expense) {
@@ -36,6 +44,13 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
         expenseType: expense.expenseType.id,
         startAt: expense.startAt ?? "",
         endAt: expense.endAt ?? "",
+        // Selects hold "" for "not set"; null would render as a blank option
+        // that cannot be told apart from a real choice.
+        frequency: expense.frequency ?? "",
+        anchorMonth: expense.anchorMonth ?? "",
+        projectable: expense.projectable ?? true,
+        creditCardId: expense.creditCardId ?? "",
+        paymentForCreditCardId: expense.paymentForCreditCardId ?? "",
       };
     }
     return {
@@ -47,6 +62,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       endAt: "",
       dueDay: 1,
       expenseType: 0,
+      frequency: "",
+      anchorMonth: "",
+      projectable: true,
+      creditCardId: "",
+      paymentForCreditCardId: "",
     };
   };
 
@@ -59,8 +79,11 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
     isRecurring: Yup.boolean().required("Requerido"),
     startAt: Yup.date()
       .typeError("Fecha no válida")
-      .when("isRecurring", {
-        is: true,
+      .when(["isRecurring", "frequency"], {
+        // A one-time expense is pinned to the month of its startAt, so the API
+        // rejects it without one.
+        is: (isRecurring: boolean, frequency: string) =>
+          isRecurring || frequency === Frequency.ONE_TIME,
         then: (schema) => schema.required("Requerido"),
       }),
     endAt: Yup.date().typeError("Fecha no válida"),
@@ -68,10 +91,33 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       .integer("Debe ser un numero entero")
       .min(1, "Minimo 1")
       .max(31, "Maximo 31")
-      .when("isRecurring", {
-        is: true,
+      .when(["isRecurring", "frequency"], {
+        is: (isRecurring: boolean, frequency: string) =>
+          isRecurring || frequency === Frequency.ONE_TIME,
         then: (schema) => schema.required("Requerido"),
       }),
+    frequency: Yup.string().oneOf(
+      [...Object.values(Frequency), ""],
+      "Periodicidad no válida",
+    ),
+    anchorMonth: Yup.number()
+      .transform((value, original) => (original === "" ? undefined : value))
+      .when("frequency", {
+        is: (frequency: string) => needsAnchorMonth(frequency as Frequency),
+        then: (schema) =>
+          schema
+            .required("Requerido")
+            .integer("Debe ser un numero entero")
+            .min(1, "Minimo 1")
+            .max(12, "Maximo 12"),
+      }),
+    projectable: Yup.boolean(),
+    creditCardId: Yup.number().transform((value, original) =>
+      original === "" ? undefined : value,
+    ),
+    paymentForCreditCardId: Yup.number().transform((value, original) =>
+      original === "" ? undefined : value,
+    ),
     expenseType: Yup.number()
       .required("Requerido")
       .min(1, "Seleccione un tipo de gasto"),
@@ -82,6 +128,10 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
     axios
       .get(`${env?.REACT_APP_API_URL}/api/expenses/types`)
       .then(({ data }) => setExpenseTypes(data));
+    axios
+      .get(`${env?.REACT_APP_API_URL}/api/transactions/credit-cards`)
+      .then(({ data }) => setCreditCards(data))
+      .catch(() => setCreditCards([]));
   }, []);
 
   return (
@@ -151,7 +201,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
               </Form.Control.Feedback>
             </Col>
           </Form.Group>
-          {values.isRecurring && (
+          {(values.isRecurring || values.frequency === Frequency.ONE_TIME) && (
             <>
               <Form.Group as={Row} className="mb-3">
                 <Form.Label column sm={3}>
@@ -212,6 +262,143 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
               </Form.Group>
             </>
           )}
+          <hr className="mt-4" />
+          <p className="text-muted small mb-3">Presupuesto</p>
+          <Form.Group as={Row} className="mb-3">
+            <Form.Label column sm={3}>
+              Periodicidad
+            </Form.Label>
+            <Col sm={9}>
+              <Form.Select
+                value={values.frequency}
+                onChange={handleChange}
+                isValid={touched.frequency && !errors.frequency}
+                isInvalid={!!errors.frequency}
+                name="frequency"
+              >
+                <option value="">Sin definir</option>
+                {Object.values(Frequency).map((frequency) => (
+                  <option key={frequency} value={frequency}>
+                    {FREQUENCY_LABELS[frequency]}
+                  </option>
+                ))}
+              </Form.Select>
+              <Form.Text className="text-muted">
+                Define en qué meses se proyecta el gasto.
+              </Form.Text>
+              <Form.Control.Feedback type="invalid">
+                {errors.frequency}
+              </Form.Control.Feedback>
+            </Col>
+          </Form.Group>
+          {needsAnchorMonth(values.frequency as Frequency) && (
+            <Form.Group as={Row} className="mb-3">
+              <Form.Label column sm={3}>
+                Mes de referencia
+              </Form.Label>
+              <Col sm={9}>
+                <Form.Select
+                  value={values.anchorMonth}
+                  onChange={handleChange}
+                  isValid={touched.anchorMonth && !errors.anchorMonth}
+                  isInvalid={!!errors.anchorMonth}
+                  name="anchorMonth"
+                >
+                  <option value="">Seleccione un mes</option>
+                  {MONTH_LABELS.map((label, index) => (
+                    <option key={label} value={index + 1}>
+                      {label}
+                    </option>
+                  ))}
+                </Form.Select>
+                <Form.Text className="text-muted">
+                  Un mes en que sí ocurre. El resto del ciclo se calcula desde
+                  ahí.
+                </Form.Text>
+                <Form.Control.Feedback type="invalid">
+                  {errors.anchorMonth}
+                </Form.Control.Feedback>
+              </Col>
+            </Form.Group>
+          )}
+          <Form.Group as={Row} className="mb-3">
+            <Form.Label column sm={3}>
+              Se carga a
+            </Form.Label>
+            <Col sm={9}>
+              <Form.Select
+                value={values.creditCardId}
+                onChange={handleChange}
+                isValid={touched.creditCardId && !errors.creditCardId}
+                isInvalid={!!errors.creditCardId}
+                name="creditCardId"
+              >
+                <option value="">Ninguna (sale de la cuenta)</option>
+                {creditCards.map((creditCard) => (
+                  <option key={creditCard.id} value={creditCard.id}>
+                    {creditCard.name}
+                  </option>
+                ))}
+              </Form.Select>
+              <Form.Text className="text-muted">
+                Si se paga con tarjeta, no sale de la cuenta ese mes: entra al
+                pago de esa tarjeta.
+              </Form.Text>
+              <Form.Control.Feedback type="invalid">
+                {errors.creditCardId}
+              </Form.Control.Feedback>
+            </Col>
+          </Form.Group>
+          <Form.Group as={Row} className="mb-3">
+            <Form.Label column sm={3}>
+              Es el pago de
+            </Form.Label>
+            <Col sm={9}>
+              <Form.Select
+                value={values.paymentForCreditCardId}
+                onChange={handleChange}
+                isValid={
+                  touched.paymentForCreditCardId &&
+                  !errors.paymentForCreditCardId
+                }
+                isInvalid={!!errors.paymentForCreditCardId}
+                name="paymentForCreditCardId"
+              >
+                <option value="">No es el pago de una tarjeta</option>
+                {creditCards.map((creditCard) => (
+                  <option key={creditCard.id} value={creditCard.id}>
+                    {creditCard.name}
+                  </option>
+                ))}
+              </Form.Select>
+              <Form.Text className="text-muted">
+                Marca el gasto con el que pagas esa tarjeta, para poder ver qué
+                lo compone.
+              </Form.Text>
+              <Form.Control.Feedback type="invalid">
+                {errors.paymentForCreditCardId}
+              </Form.Control.Feedback>
+            </Col>
+          </Form.Group>
+          <Form.Group as={Row} className="mb-3">
+            <Form.Label column sm={3}>
+              Proyectar
+            </Form.Label>
+            <Col sm={9}>
+              <Form.Check
+                type="switch"
+                className="mt-2"
+                label="Incluir en la proyección del presupuesto"
+                checked={values.projectable}
+                onChange={handleChange}
+                name="projectable"
+              />
+              <Form.Text className="text-muted">
+                Desactívalo para un gasto que ya no quieres proyectar hacia
+                adelante.
+              </Form.Text>
+            </Col>
+          </Form.Group>
           <Form.Group as={Row} className="mb-3">
             <Form.Label column sm={3}>
               Tipo

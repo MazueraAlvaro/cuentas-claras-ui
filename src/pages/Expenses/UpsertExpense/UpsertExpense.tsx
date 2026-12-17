@@ -25,12 +25,28 @@ export const UpsertExpense: React.FC<UpsertExpenseProps> = ({
     setShow(false);
   };
   const handleOnSubmit = (values: ExpenseInitialValues) => {
-    const data = {
+    // The API runs ValidationPipe without transform, so "1" from a select is
+    // rejected by @IsInt. Every numeric select is converted here, and "" means
+    // "no value" rather than zero.
+    const toId = (value: number | "") =>
+      value === "" ? null : parseInt(value.toString(), 10);
+
+    const data: Record<string, unknown> = {
       ...values,
       expenseType: parseInt(values.expenseType.toString()),
       startAt: values.startAt === "" ? null : values.startAt,
       endAt: values.endAt === "" ? null : values.endAt,
+      anchorMonth: toId(values.anchorMonth),
+      creditCardId: toId(values.creditCardId),
+      paymentForCreditCardId: toId(values.paymentForCreditCardId),
     };
+
+    // frequency is NOT NULL with a server-side default, so an unset value is
+    // left out of the payload instead of being sent as null, which would fail
+    // at the database rather than at validation.
+    if (values.frequency === "") {
+      delete data.frequency;
+    }
 
     const url = `${env?.REACT_APP_API_URL}/api/expenses${
       expense ? "/" + expense.id : ""
