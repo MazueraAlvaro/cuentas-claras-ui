@@ -79,7 +79,7 @@ export const MonthExpensesTable: React.FC<MonthExpenseTableProps> = ({
   };
 
   return (
-    <Table>
+    <Table responsive>
       <thead>
         <tr>
           <th colSpan={6} className="text-center">

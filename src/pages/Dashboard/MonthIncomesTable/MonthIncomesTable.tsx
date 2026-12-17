@@ -69,7 +69,7 @@ export const MonthIncomesTable: React.FC<MonthIncomeTableProps> = ({
     setEditMonthIncome(undefined);
   };
   return (
-    <Table>
+    <Table responsive>
       <thead>
         <tr>
           <th colSpan={5} className="text-center">
