@@ -53,7 +53,7 @@ export const BudgetMonth: React.FC = () => {
   // later without naming a month it cannot know.
   const paymentOf = (expenseId: number) =>
     year !== null && month !== null && year.year === month.year
-      ? paymentMonthOf(year, expenseId)
+      ? paymentMonthOf(year, expenseId, month.month)
       : null;
 
   return (

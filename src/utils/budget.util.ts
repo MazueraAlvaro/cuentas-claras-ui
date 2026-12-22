@@ -33,12 +33,25 @@ export function chargedToCardLines(month: BudgetMonth): BudgetExpenseLine[] {
   return month.expenses.filter((line) => line.creditCard);
 }
 
-/** The month a charge actually leaves the account, and the card that pays it. */
+/**
+ * The month a charge actually leaves the account, and the card that pays it.
+ *
+ * `afterMonth` is the charge's own month, and it is not optional in spirit: a
+ * monthly charge is declared in the card payment of EVERY month, so scanning
+ * from January answers "January" for a charge made in November — a month
+ * already past. Only months strictly after the charge can pay it; the billing
+ * cycle never settles a charge in the month it was made.
+ *
+ * Null when no later month in this year declares it: the charge is paid in a
+ * statement beyond this year, and naming a month would be inventing one.
+ */
 export function paymentMonthOf(
   year: BudgetYear,
-  expenseId: number
+  expenseId: number,
+  afterMonth = 0
 ): { month: number; cardName: string } | null {
   for (const month of year.months) {
+    if (month.month <= afterMonth) continue;
     for (const card of month.cardPayments) {
       if (card.declared.some((line) => line.id === expenseId)) {
         return { month: month.month, cardName: card.name };
@@ -93,7 +106,9 @@ export function irregularExpenses(year: BudgetYear): IrregularExpense[] {
   return Array.from(occurrences.values())
     .filter(({ months }) => months.length <= IRREGULAR_MAX_MONTHS)
     .map(({ line, months }) => {
-      const payment = paymentMonthOf(year, line.id);
+      // From the charge month: see paymentMonthOf. For an irregular expense
+      // the two agree, but passing it keeps the one rule in one place.
+      const payment = paymentMonthOf(year, line.id, months[0]);
       return {
         id: line.id,
         name: line.name,

@@ -123,6 +123,28 @@ describe("paymentMonthOf", () => {
   it("returns null for an expense no card payment declares", () => {
     expect(paymentMonthOf(year(twelve(() => ({}))), 53)).toBeNull();
   });
+
+  // Verified against a real API over the production-shaped seed: a monthly
+  // charge is declared in EVERY month's card payment, so scanning from January
+  // told the owner a November charge leaves in January — a month already past.
+  it("names the payment month after the charge, not the first of the year", () => {
+    const months = twelve(() => ({
+      cardPayments: declaredOn("MASTER BdO", [expenseLine({ id: 8 })]),
+    }));
+    expect(paymentMonthOf(year(months), 8, 11)).toEqual({
+      month: 12,
+      cardName: "MASTER BdO",
+    });
+  });
+
+  it("returns null when every month that declares the charge is already past", () => {
+    const months = twelve((m) =>
+      m === 3
+        ? { cardPayments: declaredOn("VISA BdO", [expenseLine({ id: 53 })]) }
+        : {}
+    );
+    expect(paymentMonthOf(year(months), 53, 9)).toBeNull();
+  });
 });
 
 describe("irregularExpenses", () => {
