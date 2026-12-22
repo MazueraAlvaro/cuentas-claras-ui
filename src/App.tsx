@@ -7,6 +7,8 @@ import { Expenses } from "./pages/Expenses";
 import { Incomes } from "./pages/Incomes";
 import { Accumulated } from "./pages/Accumulated";
 import { Transactions } from "./pages/Transactions";
+import { BudgetYear } from "./pages/Budget/BudgetYear";
+import { BudgetMonth } from "./pages/Budget/BudgetMonth";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { ProtectedRoute } from "./components/ProtectedRoute/ProtectedRoute";
@@ -23,6 +25,9 @@ function App() {
           <Route path="/incomes" element={<Incomes />} />
           <Route path="/accumulated" element={<Accumulated />} />
           <Route path="/transactions" element={<Transactions />} />
+          <Route path="/budget" element={<BudgetYear />} />
+          <Route path="/budget/:year" element={<BudgetYear />} />
+          <Route path="/budget/:year/:month" element={<BudgetMonth />} />
         </Route>
       </Route>
     </Routes>
