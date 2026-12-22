@@ -101,8 +101,17 @@ describe("chargedToCardLines", () => {
     expect(chargedToCardLines(month({ expenses: [line] }))).toEqual([line]);
   });
 
+  // The fixture carries BOTH flags on purpose. With only
+  // `paymentForCreditCardId` set the line is already excluded by `creditCard`
+  // being false, so the test would pass against an implementation that never
+  // reads `paymentForCreditCardId` — which is the shape that double-displays
+  // the money: listed here AND inside its card's payment.
   it("excludes the expense that pays a card", () => {
-    const line = expenseLine({ id: 5, paymentForCreditCardId: 1 });
+    const line = expenseLine({
+      id: 5,
+      creditCard: true,
+      paymentForCreditCardId: 1,
+    });
     expect(chargedToCardLines(month({ expenses: [line] }))).toEqual([]);
   });
 });
@@ -244,6 +253,40 @@ describe("irregularExpenses", () => {
       "Impuesto",
       "SOAT",
     ]);
+  });
+
+  // §8.6: the threshold exists to catch annual, semestral and cuatrimestral
+  // expenses. A semestral one charged in June and December must show BOTH
+  // hits: the block exists so nothing takes the owner by surprise, and a
+  // December charge it never mentions is exactly that surprise.
+  it("reports every occurrence of a multi-month irregular", () => {
+    const seguro = expenseLine({ id: 71, name: "Seguro semestral" });
+    const months = twelve((m) =>
+      m === 6 || m === 12 ? { expenses: [seguro] } : {}
+    );
+    expect(
+      irregularExpenses(year(months)).map((i) => i.chargeMonth)
+    ).toEqual([6, 12]);
+  });
+
+  // A December card charge is paid in January, which is not in this year, so
+  // no month here declares it. Saying "de la cuenta" would name the wrong
+  // source; the card is known from the line itself.
+  it("names the card even when no month of this year pays the charge", () => {
+    const impuesto = expenseLine({
+      id: 52,
+      name: "Impuesto",
+      creditCard: true,
+      creditCardId: 1,
+    });
+    const months = twelve((m) =>
+      m === 12
+        ? { expenses: [impuesto], cardPayments: declaredOn("VISA BdO", []) }
+        : { cardPayments: declaredOn("VISA BdO", []) }
+    );
+    const [found] = irregularExpenses(year(months));
+    expect(found.paymentMonth).toBeNull();
+    expect(found.cardName).toBe("VISA BdO");
   });
 });
 

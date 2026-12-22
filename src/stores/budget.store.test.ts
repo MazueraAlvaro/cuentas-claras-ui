@@ -53,12 +53,20 @@ describe("useBudgetStore", () => {
       response: { data: { message: "year must be between 2000 and 2100" } },
     });
 
+    // Seeded on purpose: asserting `year` is null from an empty store proves
+    // nothing, because `beforeEach` already emptied it. A failed load LEAVES
+    // the last good year in place, and the screens are what must not show it —
+    // they render only when `year.year` is the year they asked for.
+    useBudgetStore.setState({
+      year: { year: 2027, openingBalance: null, months: [] },
+    });
+
     await useBudgetStore.getState().loadYear(1999);
 
     const state = useBudgetStore.getState();
     expect(state.loading).toBe(false);
     expect(state.error).toContain("year must be between");
-    expect(state.year).toBeNull();
+    expect(state.year?.year).toBe(2027);
   });
 
   it("falls back to a generic message when the API sends none", async () => {

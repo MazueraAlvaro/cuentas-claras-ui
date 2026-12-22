@@ -19,6 +19,16 @@ export const BudgetYear: React.FC = () => {
   const pinned = yearParam !== undefined;
   const requested = pinned ? Number(yearParam) : new Date().getFullYear();
 
+  // What is in the store is the last year that loaded, which is not
+  // necessarily this one. Without this, picking another year leaves the old
+  // table up with no spinner, and an error for a year out of range arrives
+  // under a full table of the year before it.
+  const loaded = year !== null && year.year === requested;
+
+  // `Number("abc")` is NaN, and "Presupuesto NaN" reads as a broken app rather
+  // than a wrong URL. The raw text is what the owner typed.
+  const title = Number.isFinite(requested) ? String(requested) : yearParam;
+
   useEffect(() => {
     loadYear(requested);
   }, [requested, loadYear]);
@@ -39,22 +49,20 @@ export const BudgetYear: React.FC = () => {
 
   return (
     <>
-      <h1 className="mt-4">Presupuesto {year?.year ?? requested}</h1>
+      <h1 className="mt-4">Presupuesto {title}</h1>
       <ol className="breadcrumb mb-4">
-        <li className="breadcrumb-item active">
-          Presupuesto {year?.year ?? requested}
-        </li>
+        <li className="breadcrumb-item active">Presupuesto {title}</li>
       </ol>
 
       {error && <Alert variant="danger">{error}</Alert>}
 
-      {loading && !year && (
+      {loading && !loaded && (
         <div className="text-center py-5">
           <Spinner animation="border" role="status" />
         </div>
       )}
 
-      {year && (
+      {loaded && year && (
         <>
           <Card className="mb-4">
             <Card.Header className="d-flex flex-wrap justify-content-between align-items-center gap-2">

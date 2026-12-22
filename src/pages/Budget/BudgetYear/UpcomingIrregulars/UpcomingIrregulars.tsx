@@ -28,7 +28,7 @@ export const UpcomingIrregulars: React.FC<UpcomingIrregularsProps> = ({
       <Card.Body className="py-2">
         {upcoming.map((item) => (
           <div
-            key={item.id}
+            key={`${item.id}-${item.chargeMonth}`}
             className="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-bottom"
           >
             {/* One text node, not a nested <strong>: the charge month and the
@@ -45,7 +45,14 @@ export const UpcomingIrregulars: React.FC<UpcomingIrregularsProps> = ({
               {currencyFormat(item.amount)}
             </span>
             <span className="text-nowrap text-muted small">
-              {item.cardName !== null ? `pago ${item.cardName}` : "de la cuenta"}
+              {/* Three cases, not two: a card charge whose payment falls
+                  outside this year has no payment month to name, but it is
+                  still a card charge and must not read "de la cuenta". */}
+              {item.cardName === null
+                ? "de la cuenta"
+                : item.paymentMonth !== null
+                ? `pago ${item.cardName}`
+                : `pago ${item.cardName}, en un extracto posterior`}
             </span>
           </div>
         ))}

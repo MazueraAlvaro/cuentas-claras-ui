@@ -38,9 +38,15 @@ export const BudgetMonth: React.FC = () => {
     loadMonth(requestedYear, requestedMonth);
   }, [requestedYear, requestedMonth, loadMonth]);
 
-  const title = `${monthAbbreviationByMonthIndex(
-    requestedMonth - 1
-  )} ${requestedYear}`;
+  // monthAbbreviationByMonthIndex is typed `string` but returns undefined
+  // outside 1..12, and "Presupuesto undefined 2027" reads as a broken app
+  // rather than a wrong URL. Same for a year that is not a number.
+  const monthName =
+    requestedMonth >= 1 && requestedMonth <= 12
+      ? monthAbbreviationByMonthIndex(requestedMonth - 1)
+      : monthParam;
+  const yearName = Number.isFinite(requestedYear) ? requestedYear : yearParam;
+  const title = `${monthName} ${yearName}`;
 
   const loaded =
     month !== null &&
@@ -61,9 +67,7 @@ export const BudgetMonth: React.FC = () => {
       <h1 className="mt-4">Presupuesto {title}</h1>
       <ol className="breadcrumb mb-4">
         <li className="breadcrumb-item">
-          <Link to={`/budget/${requestedYear}`}>
-            Presupuesto {requestedYear}
-          </Link>
+          <Link to={`/budget/${requestedYear}`}>Presupuesto {yearName}</Link>
         </li>
         <li className="breadcrumb-item active">{title}</li>
       </ol>

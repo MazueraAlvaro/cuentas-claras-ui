@@ -28,9 +28,16 @@ export function cashExpenseLines(month: BudgetMonth): BudgetExpenseLine[] {
  * Without this block the money vanishes from the screen of the month it was
  * spent in: a charge made in M is not in M's `cardPayments` — those hold M-1
  * and M-2 — and it is excluded from M's cash.
+ *
+ * `paymentForCreditCardId` is excluded as well as `creditCard` filtered for: a
+ * line carrying both is a card's payment that is itself flagged as charged, and
+ * its amount is already inside that card's `cardPayments[].amount`. Listing it
+ * here too would show the same money in two blocks.
  */
 export function chargedToCardLines(month: BudgetMonth): BudgetExpenseLine[] {
-  return month.expenses.filter((line) => line.creditCard);
+  return month.expenses.filter(
+    (line) => line.creditCard && line.paymentForCreditCardId === null
+  );
 }
 
 /**
@@ -88,7 +95,7 @@ export interface IrregularExpense {
 export function irregularExpenses(year: BudgetYear): IrregularExpense[] {
   const occurrences = new Map<
     number,
-    { line: BudgetExpenseLine; months: number[] }
+    { line: BudgetExpenseLine; month: number }[]
   >();
 
   for (const month of year.months) {
@@ -98,28 +105,46 @@ export function irregularExpenses(year: BudgetYear): IrregularExpense[] {
       // declared payment. It is not an expense anyone can be surprised by.
       if (line.id < 0) continue;
       const seen = occurrences.get(line.id);
-      if (seen) seen.months.push(month.month);
-      else occurrences.set(line.id, { line, months: [month.month] });
+      if (seen) seen.push({ line, month: month.month });
+      else occurrences.set(line.id, [{ line, month: month.month }]);
     }
   }
 
   return Array.from(occurrences.values())
-    .filter(({ months }) => months.length <= IRREGULAR_MAX_MONTHS)
-    .map(({ line, months }) => {
-      // From the charge month: see paymentMonthOf. For an irregular expense
-      // the two agree, but passing it keeps the one rule in one place.
-      const payment = paymentMonthOf(year, line.id, months[0]);
-      return {
-        id: line.id,
-        name: line.name,
-        amount: line.estimate.amount,
-        chargeMonth: months[0],
-        paymentMonth: payment?.month ?? null,
-        cardName: payment?.cardName ?? null,
-      };
-    })
+    .filter((hits) => hits.length <= IRREGULAR_MAX_MONTHS)
+    // One row per occurrence, not one per expense: a semestral expense lands
+    // twice, and the block exists so neither landing is a surprise. Each hit
+    // carries its own month's estimate, which can differ between occurrences.
+    .flatMap((hits) =>
+      hits.map(({ line, month }) => {
+        // From the charge month: see paymentMonthOf.
+        const payment = paymentMonthOf(year, line.id, month);
+        return {
+          id: line.id,
+          name: line.name,
+          amount: line.estimate.amount,
+          chargeMonth: month,
+          paymentMonth: payment?.month ?? null,
+          // When no later month of this year declares the charge, the payment
+          // month is unknowable from here — but the card is not, and calling
+          // a card charge "de la cuenta" names the wrong source.
+          cardName: payment?.cardName ?? cardNameOf(year, line.creditCardId),
+        };
+      })
+    )
     .sort(
       (a, b) =>
         (a.paymentMonth ?? a.chargeMonth) - (b.paymentMonth ?? b.chargeMonth)
     );
+}
+
+/** The card's display name, from any month that reports a payment for it. */
+function cardNameOf(year: BudgetYear, creditCardId: number | null): string | null {
+  if (creditCardId === null) return null;
+  for (const month of year.months) {
+    for (const card of month.cardPayments) {
+      if (card.creditCardId === creditCardId) return card.name;
+    }
+  }
+  return null;
 }

@@ -236,3 +236,20 @@ it("shows the range only for a historical estimate", async () => {
   expect(within(declaredRow).queryByText(/rango/i)).toBeNull();
   expect(within(historicRow).getByText(/rango/i)).toBeInTheDocument();
 });
+
+// /budget/2027/13 is Review Focus #5. monthAbbreviationByMonthIndex is typed
+// `string` but returns undefined out of range, and "Presupuesto undefined 2027"
+// reads as a broken app rather than a wrong URL.
+it("does not print undefined when the month in the URL is not a month", async () => {
+  mockedGet.mockRejectedValue({
+    response: { data: { message: "month must not be greater than 12" } },
+  });
+
+  renderAt("/budget/2027/13");
+
+  const heading = await screen.findByRole("heading", { level: 1 });
+  expect(heading.textContent).not.toMatch(/undefined/);
+  expect(
+    await screen.findByText(/month must not be greater than 12/i)
+  ).toBeInTheDocument();
+});
