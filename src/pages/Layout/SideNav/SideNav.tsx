@@ -46,6 +46,12 @@ export const SideNav: React.FC<SideNavProps> = ({ onLinkClick }) => {
               </div>
               Ingresos
             </Link>
+            <Link className="nav-link" to="/ajustes" onClick={onLinkClick}>
+              <div className="sb-nav-link-icon">
+                <i className="fas fa-gear"></i>
+              </div>
+              Ajustes
+            </Link>
             <div className="sb-sidenav-menu-heading">INFO</div>
             <Link className="nav-link" to="/accumulated" onClick={onLinkClick}>
               <div className="sb-nav-link-icon">
