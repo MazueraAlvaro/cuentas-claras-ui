@@ -30,7 +30,12 @@ it("loads the linked channels", async () => {
 });
 
 it("asks for a Telegram code sending only the channel, as a string", async () => {
-  const token = { code: "ABCDE23456", link: "l", expiresAt: "e" };
+  const token = {
+    code: "ABCDE23456",
+    link: "l",
+    expiresAt: "e",
+    expiresInSeconds: 600,
+  };
   post.mockResolvedValue({ data: token });
 
   await expect(useChannelsStore.getState().createLinkToken()).resolves.toEqual(

@@ -20,6 +20,7 @@ const token = {
   code: "ABCDE23456",
   link: LINK,
   expiresAt: "2026-12-23T19:10:00.000Z",
+  expiresInSeconds: 600,
 };
 
 const connected = [{ id: 7, channel: "TELEGRAM", chatId: "998877665" }];
@@ -67,7 +68,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  open.mockRestore();
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -194,4 +195,64 @@ it("lets the person retry when the state could not be loaded", () => {
   expect(screen.getByRole("alert")).toHaveTextContent("No se pudo");
   expect(loadChannels).toHaveBeenCalledTimes(2);
   expect(connectButton()).not.toBeInTheDocument();
+});
+
+it.each([
+  ["fast", 60 * 60_000],
+  ["slow", -60 * 60_000],
+])(
+  "counts the ten minutes when the device clock is an hour %s",
+  async (_, skew) => {
+    jest.setSystemTime(NOW.getTime() + skew);
+    render(<Settings />);
+    await generate();
+
+    expect(screen.getByText("Quedan 10:00")).toBeInTheDocument();
+    advance(10 * 60_000 - 1000);
+    expect(screen.getByText("Quedan 0:01")).toBeInTheDocument();
+    advance(1000);
+    expect(screen.getByText("El código venció.")).toBeInTheDocument();
+  }
+);
+
+it("starts counting when the code is asked for, not when it arrives", async () => {
+  let answer: (value: unknown) => void = () => {};
+  createLinkToken.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  render(<Settings />);
+
+  await generate();
+  advance(5000);
+  answer(token);
+  await flush();
+
+  expect(screen.getByText("Quedan 9:55")).toBeInTheDocument();
+});
+
+const showPage = (state: "visible" | "hidden") => {
+  jest.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+};
+
+it("asks again when the page becomes visible, until it unmounts", () => {
+  const { unmount } = render(<Settings />);
+
+  showPage("hidden");
+  expect(loadChannels).toHaveBeenCalledTimes(1);
+  showPage("visible");
+  expect(loadChannels).toHaveBeenCalledTimes(2);
+
+  unmount();
+  showPage("visible");
+  expect(loadChannels).toHaveBeenCalledTimes(2);
+});
+
+it("lets the person check again by hand while the code is showing", async () => {
+  render(<Settings />);
+  await generate();
+
+  fireEvent.click(screen.getByRole("button", { name: "Comprobar de nuevo" }));
+
+  expect(loadChannels).toHaveBeenCalledTimes(2);
 });

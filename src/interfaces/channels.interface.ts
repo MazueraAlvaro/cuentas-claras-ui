@@ -8,4 +8,7 @@ export interface LinkToken {
   code: string;
   link: string;
   expiresAt: string;
+  // Time to live when the API answered. The countdown uses this and not
+  // expiresAt, which would be compared against a device clock that may be off.
+  expiresInSeconds: number;
 }

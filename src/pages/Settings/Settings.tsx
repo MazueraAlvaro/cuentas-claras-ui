@@ -3,8 +3,8 @@ import { Alert, Button, Card, Spinner } from "react-bootstrap";
 import { LinkToken } from "../../interfaces/channels.interface";
 import { useChannelsStore } from "../../stores/channels.store";
 
-const secondsUntil = (date: string) =>
-  Math.max(0, Math.ceil((Date.parse(date) - Date.now()) / 1000));
+const secondsUntil = (deadline: number) =>
+  Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
 
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -19,19 +19,28 @@ export const Settings: React.FC = () => {
   const disconnect = useChannelsStore((state) => state.disconnect);
   const reset = useChannelsStore((state) => state.reset);
 
-  const [token, setToken] = useState<LinkToken | null>(null);
+  // deadline is in device time, like the Date.now() it is compared with.
+  const [token, setToken] = useState<(LinkToken & { deadline: number }) | null>(
+    null
+  );
   const [remaining, setRemaining] = useState(0);
   const [generating, setGenerating] = useState(false);
 
   const telegram = channels?.find((c) => c.channel === "TELEGRAM");
 
-  // The link is completed in Telegram, so coming back to this window is the
-  // moment to ask again.
+  // The link is completed in Telegram, so coming back here is the moment to ask
+  // again. Phones do not reliably fire focus on return from another app, hence
+  // visibilitychange too.
   useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") loadChannels();
+    };
     loadChannels();
     window.addEventListener("focus", loadChannels);
+    document.addEventListener("visibilitychange", refreshIfVisible);
     return () => {
       window.removeEventListener("focus", loadChannels);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
       reset();
     };
   }, [loadChannels, reset]);
@@ -45,7 +54,7 @@ export const Settings: React.FC = () => {
   // background tabs, so counting ticks would fall behind.
   useEffect(() => {
     if (!token) return;
-    const tick = () => setRemaining(secondsUntil(token.expiresAt));
+    const tick = () => setRemaining(secondsUntil(token.deadline));
     const timer = window.setInterval(tick, 1000);
     window.addEventListener("focus", tick);
     return () => {
@@ -57,9 +66,17 @@ export const Settings: React.FC = () => {
   // Each new code deletes the earlier ones, so only one request at a time.
   const generate = async () => {
     setGenerating(true);
+    // Counting from before the request means the screen never outlives the
+    // code on the server.
+    const sentAt = Date.now();
     const next = await createLinkToken();
-    if (next) setRemaining(secondsUntil(next.expiresAt));
-    setToken(next);
+    if (next) {
+      const deadline = sentAt + next.expiresInSeconds * 1000;
+      setRemaining(secondsUntil(deadline));
+      setToken({ ...next, deadline });
+    } else {
+      setToken(null);
+    }
     setGenerating(false);
   };
 
@@ -121,6 +138,11 @@ export const Settings: React.FC = () => {
             </Button>
           </>
         )}
+        <div className="mt-3">
+          <Button variant="link" className="p-0" onClick={() => loadChannels()}>
+            Comprobar de nuevo
+          </Button>
+        </div>
       </>
     );
   };
