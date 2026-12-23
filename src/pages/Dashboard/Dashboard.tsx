@@ -160,9 +160,9 @@ export const Dashboard: React.FC = () => {
 
   return (
     <>
-      <h1 className="mt-4">Pandel de Inicio</h1>
+      <h1 className="mt-4">Panel de Inicio</h1>
       <ol className="breadcrumb mb-4">
-        <li className="breadcrumb-item active">Pandel de Inicio</li>
+        <li className="breadcrumb-item active">Panel de Inicio</li>
       </ol>
       <Card className="mb-4">
         <Card.Header className="d-flex flex-wrap justify-content-between align-items-center gap-2">
