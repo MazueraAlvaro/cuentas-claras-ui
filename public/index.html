@@ -10,10 +10,15 @@
     <meta name="description" content="Financial Manager" />
     <meta name="author" content="Alvaro Mazuera" />
     <title>Cuentas Claras</title>
-    <script
-      src="https://use.fontawesome.com/releases/v6.3.0/js/all.js"
+    <!-- La version CSS, no la de JavaScript: aquella reemplaza cada <i> por un
+         <svg> en el DOM, fuera del control de React, y un icono dentro de un
+         bloque que se desmonta hace fallar removeChild y deja la pagina en
+         blanco. La CSS dibuja el icono con ::before y no toca el DOM. -->
+    <link
+      rel="stylesheet"
+      href="https://use.fontawesome.com/releases/v6.3.0/css/all.css"
       crossorigin="anonymous"
-    ></script>
+    />
     <script src="%PUBLIC_URL%/config.js"></script>
   </head>
   <body class="sb-nav-fixed">

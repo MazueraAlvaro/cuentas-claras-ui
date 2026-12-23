@@ -94,11 +94,10 @@ export const Settings: React.FC = () => {
     if (telegram) {
       return (
         <>
-          {/* Sin icono a propósito: Font Awesome se carga como JavaScript y
-              reemplaza cada <i> por un <svg> fuera del control de React, así
-              que un icono dentro de un bloque que se desmonta hace fallar
-              removeChild y deja la página en blanco. */}
-          <p className="text-success">Tu Telegram está conectado.</p>
+          <p className="text-success">
+            <i className="fas fa-circle-check me-2"></i>
+            Tu Telegram está conectado.
+          </p>
           <Button
             variant="outline-danger"
             onClick={() => disconnect(telegram.id)}
@@ -122,6 +121,7 @@ export const Settings: React.FC = () => {
               target="_blank"
               rel="noreferrer"
             >
+              <i className="fas fa-paper-plane me-2"></i>
               Abrir Telegram
             </a>
             <p className="mt-3 mb-1">¿No se abre? Escríbele al bot y manda:</p>
