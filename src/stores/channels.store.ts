@@ -49,10 +49,7 @@ export const useChannelsStore = create<ChannelsStore>((set, get) => ({
       });
       return data;
     } catch {
-      set({
-        error:
-          "No se pudo generar el código. Inténtalo de nuevo en unos minutos.",
-      });
+      set({ error: "No se pudo generar el código." });
       return null;
     }
   },

@@ -128,7 +128,10 @@ export const Settings: React.FC = () => {
             <p>
               <code className="fs-5">/vincular {grouped(token.code)}</code>
             </p>
-            <p className="text-muted mb-0">Quedan {clock(remaining)}</p>
+            {/* No duration from the server, no countdown: the code still works. */}
+            {Number.isFinite(remaining) && (
+              <p className="text-muted mb-0">Quedan {clock(remaining)}</p>
+            )}
           </>
         ) : (
           <>

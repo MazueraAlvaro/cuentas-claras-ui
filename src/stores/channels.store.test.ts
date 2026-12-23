@@ -55,7 +55,9 @@ it("reports a failed code request in Spanish", async () => {
     useChannelsStore.getState().createLinkToken()
   ).resolves.toBeNull();
 
-  expect(useChannelsStore.getState().error).toMatch(/No se pudo generar/);
+  expect(useChannelsStore.getState().error).toBe(
+    "No se pudo generar el código."
+  );
 });
 
 it("deletes a channel and reads the list again", async () => {

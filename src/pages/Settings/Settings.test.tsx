@@ -105,6 +105,21 @@ it("counts down the time left on the code", async () => {
   expect(screen.getByText("Quedan 9:48")).toBeInTheDocument();
 });
 
+it("shows the code with no countdown when the duration is missing", async () => {
+  createLinkToken.mockResolvedValue({ ...token, expiresInSeconds: undefined });
+  render(<Settings />);
+  await generate();
+
+  advance(10 * 60_000);
+
+  expect(screen.getByRole("link", { name: "Abrir Telegram" })).toHaveAttribute(
+    "href",
+    LINK
+  );
+  expect(screen.getByText("/vincular ABCDE-23456")).toBeInTheDocument();
+  expect(screen.queryByText(/Quedan|NaN/)).not.toBeInTheDocument();
+});
+
 it("replaces an expired code with the way to get another", async () => {
   render(<Settings />);
   await generate();
