@@ -129,10 +129,27 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       .get(`${env?.REACT_APP_API_URL}/api/expenses/types`)
       .then(({ data }) => setExpenseTypes(data));
     axios
-      .get(`${env?.REACT_APP_API_URL}/api/transactions/credit-cards`)
+      .get(
+        `${env?.REACT_APP_API_URL}/api/transactions/credit-cards?includeArchived=true`,
+      )
       .then(({ data }) => setCreditCards(data))
       .catch(() => setCreditCards([]));
   }, []);
+
+  // A hidden card takes no new charges, but an expense already charged to one
+  // keeps it. The saved expense decides, not the current value, so trying
+  // another choice does not take away the way back.
+  const chargeableCards = creditCards.filter(
+    (creditCard) =>
+      !creditCard.archivedAt || creditCard.id === expense?.creditCardId,
+  );
+
+  const cardOption = (creditCard: CreditCard) => (
+    <option key={creditCard.id} value={creditCard.id}>
+      {creditCard.name}
+      {creditCard.archivedAt ? " (oculta)" : ""}
+    </option>
+  );
 
   return (
     <Formik
@@ -334,11 +351,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
                 name="creditCardId"
               >
                 <option value="">Ninguna (sale de la cuenta)</option>
-                {creditCards.map((creditCard) => (
-                  <option key={creditCard.id} value={creditCard.id}>
-                    {creditCard.name}
-                  </option>
-                ))}
+                {chargeableCards.map(cardOption)}
               </Form.Select>
               <Form.Text className="text-muted">
                 Si se paga con tarjeta, no sale de la cuenta ese mes: entra al
@@ -365,11 +378,9 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
                 name="paymentForCreditCardId"
               >
                 <option value="">No es el pago de una tarjeta</option>
-                {creditCards.map((creditCard) => (
-                  <option key={creditCard.id} value={creditCard.id}>
-                    {creditCard.name}
-                  </option>
-                ))}
+                {/* All of them: a card just hidden still has a last statement
+                    to pay. */}
+                {creditCards.map(cardOption)}
               </Form.Select>
               <Form.Text className="text-muted">
                 Marca el gasto con el que pagas esa tarjeta, para poder ver qué
