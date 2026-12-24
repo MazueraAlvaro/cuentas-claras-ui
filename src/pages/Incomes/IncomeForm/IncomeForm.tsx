@@ -9,6 +9,12 @@ import {
   IncomeInitialValues,
   IncomeType,
 } from "../../../interfaces/incomes.interface";
+import {
+  FREQUENCY_LABELS,
+  Frequency,
+  MONTH_LABELS,
+  needsAnchorMonth,
+} from "../../../interfaces/frequency.enum";
 import { env } from "../../../config/env";
 
 interface IncomeFormProps {
@@ -21,7 +27,6 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
     values: IncomeInitialValues,
     { setSubmitting }: FormikHelpers<IncomeInitialValues>,
   ) => {
-    console.log(values);
     onSubmit(values).then(() => setSubmitting(false));
   };
 
@@ -34,6 +39,9 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
         incomeType: income.incomeType.id,
         startAt: income.startAt ?? "",
         endAt: income.endAt ?? "",
+        frequency: income.frequency ?? "",
+        anchorMonth: income.anchorMonth ?? "",
+        projectable: income.projectable ?? true,
       };
     }
     return {
@@ -44,6 +52,9 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
       startAt: "",
       endAt: "",
       incomeType: 0,
+      frequency: "",
+      anchorMonth: "",
+      projectable: true,
     };
   };
 
@@ -56,8 +67,11 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
     isRecurring: Yup.boolean().required("Requerido"),
     startAt: Yup.date()
       .typeError("Fecha no válida")
-      .when("isRecurring", {
-        is: true,
+      .when(["isRecurring", "frequency"], {
+        // A one-time income is pinned to the month of its startAt, so without
+        // one it occurs in no month at all and never counts.
+        is: (isRecurring: boolean, frequency: string) =>
+          isRecurring || frequency === Frequency.ONE_TIME,
         then: (schema) => schema.required("Requerido"),
       }),
     endAt: Yup.date().typeError("Fecha no válida"),
@@ -65,6 +79,22 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
       .required("Requerido")
       .min(1, "Seleccione un tipo de ingreso"),
     description: Yup.string(),
+    frequency: Yup.string().oneOf(
+      [...Object.values(Frequency), ""],
+      "Periodicidad no válida",
+    ),
+    anchorMonth: Yup.number()
+      .transform((value, original) => (original === "" ? undefined : value))
+      .when("frequency", {
+        is: (frequency: string) => needsAnchorMonth(frequency as Frequency),
+        then: (schema) =>
+          schema
+            .required("Requerido")
+            .integer("Debe ser un numero entero")
+            .min(1, "Minimo 1")
+            .max(12, "Maximo 12"),
+      }),
+    projectable: Yup.boolean(),
   });
 
   useEffect(() => {
@@ -140,7 +170,8 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
               </Form.Control.Feedback>
             </Col>
           </Form.Group>
-          {values.isRecurring && (
+          {(values.isRecurring ||
+            values.frequency === Frequency.ONE_TIME) && (
             <>
               <Form.Group as={Row} className="mb-3">
                 <Form.Label column sm={3}>
@@ -182,6 +213,86 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({ income, onSubmit }) => {
               </Form.Group>
             </>
           )}
+          <hr className="mt-4" />
+          <p className="text-muted small mb-3">Presupuesto</p>
+          <Form.Group as={Row} className="mb-3">
+            <Form.Label column sm={3}>
+              Periodicidad
+            </Form.Label>
+            <Col sm={9}>
+              <Form.Select
+                value={values.frequency}
+                onChange={handleChange}
+                isValid={touched.frequency && !errors.frequency}
+                isInvalid={!!errors.frequency}
+                name="frequency"
+              >
+                <option value="">Sin definir</option>
+                {Object.values(Frequency).map((frequency) => (
+                  <option key={frequency} value={frequency}>
+                    {FREQUENCY_LABELS[frequency]}
+                  </option>
+                ))}
+              </Form.Select>
+              <Form.Text className="text-muted">
+                Define en qué meses se proyecta el ingreso. Sin definir, el
+                servidor lo toma como mensual.
+              </Form.Text>
+              <Form.Control.Feedback type="invalid">
+                {errors.frequency}
+              </Form.Control.Feedback>
+            </Col>
+          </Form.Group>
+          {needsAnchorMonth(values.frequency as Frequency) && (
+            <Form.Group as={Row} className="mb-3">
+              <Form.Label column sm={3}>
+                Mes de referencia
+              </Form.Label>
+              <Col sm={9}>
+                <Form.Select
+                  value={values.anchorMonth}
+                  onChange={handleChange}
+                  isValid={touched.anchorMonth && !errors.anchorMonth}
+                  isInvalid={!!errors.anchorMonth}
+                  name="anchorMonth"
+                >
+                  <option value="">Seleccione un mes</option>
+                  {MONTH_LABELS.map((label, index) => (
+                    <option key={label} value={index + 1}>
+                      {label}
+                    </option>
+                  ))}
+                </Form.Select>
+                <Form.Text className="text-muted">
+                  Un mes en que sí ocurre. El resto del ciclo se calcula desde
+                  ahí.
+                </Form.Text>
+                <Form.Control.Feedback type="invalid">
+                  {errors.anchorMonth}
+                </Form.Control.Feedback>
+              </Col>
+            </Form.Group>
+          )}
+          <Form.Group as={Row} className="mb-3">
+            <Form.Label column sm={3}>
+              Proyectar
+            </Form.Label>
+            <Col sm={9}>
+              <Form.Check
+                type="switch"
+                className="mt-2"
+                label="Incluir en la proyección del presupuesto"
+                checked={values.projectable}
+                onChange={handleChange}
+                name="projectable"
+              />
+              <Form.Text className="text-muted">
+                Desactívalo para un ingreso que ya no quieres proyectar hacia
+                adelante.
+              </Form.Text>
+            </Col>
+          </Form.Group>
+          <hr className="mt-4" />
           <Form.Group as={Row} className="mb-3">
             <Form.Label column sm={3}>
               Tipo
