@@ -8,6 +8,7 @@ interface CardsTableProps {
   cards: CreditCard[];
   onEdit: (card: CreditCard) => void;
   onToggleArchived: (card: CreditCard) => void;
+  toggleDisabled: boolean;
 }
 
 const hiddenSince = (archivedAt: string) =>
@@ -17,8 +18,12 @@ const hiddenSince = (archivedAt: string) =>
     day: "2-digit",
   });
 
-// The row button that will call onToggleArchived is not here yet.
-export const CardsTable: React.FC<CardsTableProps> = ({ cards, onEdit }) => {
+export const CardsTable: React.FC<CardsTableProps> = ({
+  cards,
+  onEdit,
+  onToggleArchived,
+  toggleDisabled,
+}) => {
   const creditCards = cards.filter((card) => !card.isAccount);
   const accounts = cards.filter((card) => card.isAccount);
 
@@ -47,6 +52,21 @@ export const CardsTable: React.FC<CardsTableProps> = ({ cards, onEdit }) => {
           onClick={() => onEdit(card)}
         >
           <i className="fas fa-edit"></i>
+        </Button>
+        <Button
+          size="sm"
+          variant="outline-secondary"
+          className="ms-1"
+          aria-label={`${card.archivedAt ? "Recuperar" : "Ocultar"} ${
+            card.name
+          }`}
+          title={card.archivedAt ? "Recuperar" : "Ocultar"}
+          disabled={toggleDisabled}
+          onClick={() => onToggleArchived(card)}
+        >
+          <i
+            className={card.archivedAt ? "fas fa-eye" : "fas fa-eye-slash"}
+          ></i>
         </Button>
       </td>
     </tr>

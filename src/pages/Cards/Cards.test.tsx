@@ -11,6 +11,8 @@ import axios from "axios";
 import { Cards } from "./Cards";
 import { useCardsStore } from "../../stores/cards.store";
 import { CreditCard } from "../../interfaces/creditCard.interface";
+import { Expense } from "../../interfaces/expenses.interface";
+import { Frequency } from "../../interfaces/frequency.enum";
 
 jest.mock("axios", () => ({
   __esModule: true,
@@ -51,16 +53,29 @@ const hidden = card({
   archivedAt: "2026-03-05T17:00:00.000Z",
 });
 
+interface Debts {
+  cardPayments?: { creditCardId: number; amount: number }[];
+  expenses?: Partial<Expense>[];
+}
+
 // Answers like the API: the hidden ones only travel when they are asked for.
-const serve = (cards: CreditCard[]) =>
-  get.mockImplementation((_url, config) =>
-    Promise.resolve({
+const serve = (cards: CreditCard[], debts: Debts = {}) =>
+  get.mockImplementation((url: string, config) => {
+    if (url.includes("/api/budget/")) {
+      return Promise.resolve({
+        data: { cardPayments: debts.cardPayments ?? [] },
+      });
+    }
+    if (url.endsWith("/api/expenses")) {
+      return Promise.resolve({ data: debts.expenses ?? [] });
+    }
+    return Promise.resolve({
       data:
         config?.params?.includeArchived === "true"
           ? cards
           : cards.filter((c) => !c.archivedAt),
-    })
-  );
+    });
+  });
 
 const showHidden = () =>
   fireEvent.click(
@@ -535,4 +550,218 @@ it("offers no new card until the list is known", async () => {
   await screen.findByRole("button", { name: "Reintentar" });
 
   expect(screen.getByRole("button", { name: "Nueva" })).toBeDisabled();
+});
+
+const hide = async (name = "VISA BdO") => {
+  await screen.findByText(name);
+  fireEvent.click(screen.getByRole("button", { name: `Ocultar ${name}` }));
+};
+
+const owed = { creditCardId: 1, amount: 1250000 };
+const payment: Partial<Expense> = {
+  id: 40,
+  name: "Pago VISA BdO",
+  frequency: Frequency.MONTHLY,
+  projectable: true,
+  endAt: null as unknown as string,
+  paymentForCreditCardId: 1,
+};
+
+const paymentWarning =
+  /Todavía tiene un pago declarado este mes por \$\s1\.250\.000\. Esconderla no lo cancela\./;
+const expenseWarning =
+  "«Pago VISA BdO» se seguirá proyectando cada mes. Si ya no vas a pagarla, dale de baja en Gastos.";
+
+const confirmHide = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar" }));
+
+const hiddenWith = async (archived: boolean, id = 1) => {
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(patch.mock.calls[0][0]).toMatch(new RegExp(`/credit-cards/${id}$`));
+  expect(patch.mock.calls[0][1]).toStrictEqual({ archived });
+};
+
+it("warns, with the amount, about a payment still declared this month", async () => {
+  serve([visa], { cardPayments: [owed] });
+  render(<Cards />);
+
+  await hide();
+
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(paymentWarning);
+  expect(dialog).not.toHaveTextContent("proyectando");
+  expect(patch).not.toHaveBeenCalled();
+  const today = new Date();
+  expect(get.mock.calls.map(([url]) => url)).toContainEqual(
+    expect.stringMatching(
+      new RegExp(
+        `/api/budget/${today.getFullYear()}/${today.getMonth() + 1}$`
+      )
+    )
+  );
+});
+
+it("warns, with its name, about an expense that pays the card", async () => {
+  serve([visa], { expenses: [payment] });
+  render(<Cards />);
+
+  await hide();
+
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(expenseWarning);
+  expect(dialog).not.toHaveTextContent("pago declarado");
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it("shows both warnings at once, and hides the card on confirming", async () => {
+  serve([visa], { cardPayments: [owed], expenses: [payment] });
+  render(<Cards />);
+  await hide();
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(paymentWarning);
+  expect(dialog).toHaveTextContent(expenseWarning);
+
+  confirmHide();
+
+  await closed();
+  await hiddenWith(true);
+});
+
+it("hides nothing when the warning is cancelled", async () => {
+  serve([visa], { cardPayments: [owed] });
+  render(<Cards />);
+  await hide();
+  await screen.findByRole("dialog");
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  await closed();
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it("hides without asking when nothing would be left behind", async () => {
+  serve([visa], {
+    // Another card's debt and expense, and nothing left to pay on this one.
+    cardPayments: [
+      { creditCardId: 1, amount: 0 },
+      { creditCardId: 2, amount: 90000 },
+    ],
+    expenses: [{ ...payment, paymentForCreditCardId: 2 }],
+  });
+  render(<Cards />);
+
+  await hide();
+
+  await hiddenWith(true);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it.each<[string, Partial<Expense>]>([
+  ["has ended", { endAt: "2020-01-31" }],
+  ["happens only once", { frequency: Frequency.ONE_TIME }],
+  ["is left out of the projection", { projectable: false }],
+])("does not warn about an expense that %s", async (_why, over) => {
+  serve([visa], { expenses: [{ ...payment, ...over }] });
+  render(<Cards />);
+
+  await hide();
+
+  await hiddenWith(true);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("warns about an expense that ends in a later month", async () => {
+  serve([visa], { expenses: [{ ...payment, endAt: "2999-01-31" }] });
+  render(<Cards />);
+
+  await hide();
+
+  expect(await screen.findByRole("dialog")).toHaveTextContent(expenseWarning);
+});
+
+it.each([
+  ["/api/budget/", "No se pudo comprobar si tiene un pago declarado este mes."],
+  ["/api/expenses", "No se pudo comprobar si hay un gasto que la paga."],
+])(
+  "says so, and still lets the card be hidden, when %s fails",
+  async (route, notice) => {
+    serve([visa]);
+    const answer = get.getMockImplementation()!;
+    get.mockImplementation((url: string, config) =>
+      url.includes(route)
+        ? Promise.reject(new Error("down"))
+        : answer(url, config)
+    );
+    render(<Cards />);
+
+    await hide();
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent(notice);
+    confirmHide();
+    await closed();
+    await hiddenWith(true);
+  }
+);
+
+it("restores a hidden card without asking or checking anything", async () => {
+  serve([visa, hidden], {
+    cardPayments: [{ creditCardId: 3, amount: 5000 }],
+    expenses: [{ ...payment, paymentForCreditCardId: 3 }],
+  });
+  render(<Cards />);
+  await screen.findByText("VISA BdO");
+  showHidden();
+  await screen.findByText("MASTER vieja");
+  expect(
+    screen.queryByRole("button", { name: "Ocultar MASTER vieja" })
+  ).not.toBeInTheDocument();
+  get.mockClear();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Recuperar MASTER vieja" })
+  );
+
+  await hiddenWith(false, 3);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // Only the list is read again.
+  await waitFor(() => expect(get).toHaveBeenCalled());
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    expect.stringMatching(/\/credit-cards$/),
+  ]);
+});
+
+it("keeps the warning open when hiding fails, showing the failure inside it", async () => {
+  serve([visa], { cardPayments: [owed] });
+  patch.mockRejectedValue(new Error("down"));
+  render(<Cards />);
+  await hide();
+  const dialog = await screen.findByRole("dialog");
+
+  confirmHide();
+
+  expect(
+    await within(dialog).findByText("No se pudo ocultar la tarjeta.")
+  ).toBeInTheDocument();
+  expect(screen.getAllByText("No se pudo ocultar la tarjeta.")).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await closed();
+  await hide();
+
+  expect(await screen.findByRole("dialog")).not.toHaveTextContent(
+    "No se pudo ocultar la tarjeta."
+  );
+});
+
+it("does not ask twice while the first check is on its way", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await screen.findByText("VISA BdO");
+  get.mockReturnValue(new Promise(() => {}));
+
+  await hide();
+
+  expect(
+    screen.getByRole("button", { name: "Ocultar VISA BdO" })
+  ).toBeDisabled();
 });

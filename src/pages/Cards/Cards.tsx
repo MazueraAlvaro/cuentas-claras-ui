@@ -1,22 +1,106 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Button, Card, Form, Spinner } from "react-bootstrap";
+import axios from "axios";
+import { env } from "../../config/env";
 import { useCardsStore } from "../../stores/cards.store";
 import { CardsTable } from "./CardsTable";
 import { UpsertCard } from "./UpsertCard";
+import { HideCard, HideWarning } from "./HideCard";
 import { CreditCard } from "../../interfaces/creditCard.interface";
+import { BudgetMonth } from "../../interfaces/budget.interface";
+import { Expense } from "../../interfaces/expenses.interface";
+import { Frequency } from "../../interfaces/frequency.enum";
+import { currencyFormat } from "../../utils/currency-format";
+import { getDateFormatToApi } from "../../utils/date-format";
 
-// Hiding and restoring are not built yet.
-const notWired = () => {};
+// Hiding a card does not stop an expense that pays it: only ending it, or
+// taking it out of the projection, does.
+const keepsProjecting = (expense: Expense, today: Date) =>
+  expense.projectable !== false &&
+  expense.frequency !== Frequency.ONE_TIME &&
+  (!expense.endAt || expense.endAt.slice(0, 7) > getDateFormatToApi(today));
+
+// What hiding the card would leave behind. A check that could not be made is
+// reported too: silence would read as "there is nothing".
+const findWarning = async (card: CreditCard): Promise<HideWarning> => {
+  const today = new Date();
+  const [budget, expenses] = await Promise.allSettled([
+    axios.get<BudgetMonth>(
+      `${env?.REACT_APP_API_URL}/api/budget/${today.getFullYear()}/${
+        today.getMonth() + 1
+      }`
+    ),
+    axios.get<Expense[]>(`${env?.REACT_APP_API_URL}/api/expenses`),
+  ]);
+  const notes: string[] = [];
+
+  if (budget.status === "rejected") {
+    notes.push("No se pudo comprobar si tiene un pago declarado este mes.");
+  } else {
+    const payment = budget.value.data.cardPayments.find(
+      (p) => p.creditCardId === card.id
+    );
+    if (payment && payment.amount > 0) {
+      notes.push(
+        `Todavía tiene un pago declarado este mes por ${currencyFormat(
+          payment.amount
+        )}. Esconderla no lo cancela.`
+      );
+    }
+  }
+
+  if (expenses.status === "rejected") {
+    notes.push("No se pudo comprobar si hay un gasto que la paga.");
+  } else {
+    expenses.value.data
+      .filter(
+        (expense) =>
+          expense.paymentForCreditCardId === card.id &&
+          keepsProjecting(expense, today)
+      )
+      .forEach((expense) =>
+        notes.push(
+          `«${expense.name}» se seguirá proyectando cada mes. Si ya no vas a pagarla, dale de baja en Gastos.`
+        )
+      );
+  }
+
+  return { card, notes };
+};
 
 export const Cards: React.FC = () => {
   const cards = useCardsStore((state) => state.cards);
   const error = useCardsStore((state) => state.error);
   const loadCards = useCardsStore((state) => state.loadCards);
   const reset = useCardsStore((state) => state.reset);
+  const setArchived = useCardsStore((state) => state.setArchived);
   const [showArchived, setShowArchived] = useState(false);
   const [showUpsert, setShowUpsert] = useState(false);
   // Kept after closing so the dialog does not change while it fades out.
   const [editing, setEditing] = useState<CreditCard>();
+
+  const [checking, setChecking] = useState(false);
+  const [warning, setWarning] = useState<HideWarning>();
+  const [showWarning, setShowWarning] = useState(false);
+
+  const toggleArchived = async (card: CreditCard) => {
+    if (card.archivedAt) {
+      setArchived(card.id, false);
+      return;
+    }
+
+    setChecking(true);
+    const found = await findWarning(card);
+    setChecking(false);
+
+    if (found.notes.length === 0) {
+      setArchived(card.id, true);
+      return;
+    }
+    useCardsStore.setState({ error: null });
+    setWarning(found);
+    setShowWarning(true);
+  };
 
   const openUpsert = (card?: CreditCard) => {
     // Whatever failed before has nothing to do with what is about to be saved.
@@ -57,7 +141,8 @@ export const Cards: React.FC = () => {
       <CardsTable
         cards={shown}
         onEdit={openUpsert}
-        onToggleArchived={notWired}
+        onToggleArchived={toggleArchived}
+        toggleDisabled={checking}
       />
     );
   };
@@ -103,6 +188,11 @@ export const Cards: React.FC = () => {
         card={editing}
         show={showUpsert}
         onHide={() => setShowUpsert(false)}
+      />
+      <HideCard
+        warning={warning}
+        show={showWarning}
+        onHide={() => setShowWarning(false)}
       />
     </>
   );
