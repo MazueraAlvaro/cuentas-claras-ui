@@ -1,5 +1,5 @@
 import React from "react";
-import { Table } from "react-bootstrap";
+import { Button, Table } from "react-bootstrap";
 import { CreditCard } from "../../../interfaces/creditCard.interface";
 import { currencyFormat } from "../../../utils/currency-format";
 import { getDateFormatToDisplay } from "../../../utils/date-format";
@@ -17,8 +17,8 @@ const hiddenSince = (archivedAt: string) =>
     day: "2-digit",
   });
 
-// The row buttons that will call onEdit and onToggleArchived are not here yet.
-export const CardsTable: React.FC<CardsTableProps> = ({ cards }) => {
+// The row button that will call onToggleArchived is not here yet.
+export const CardsTable: React.FC<CardsTableProps> = ({ cards, onEdit }) => {
   const creditCards = cards.filter((card) => !card.isAccount);
   const accounts = cards.filter((card) => card.isAccount);
 
@@ -40,6 +40,15 @@ export const CardsTable: React.FC<CardsTableProps> = ({ cards }) => {
       {/* An account has no billing cycle, whatever closingDay it carries. */}
       <td>{card.isAccount ? "—" : card.closingDay}</td>
       <td>{card.limit === 0 ? "—" : currencyFormat(card.limit)}</td>
+      <td>
+        <Button
+          size="sm"
+          aria-label={`Editar ${card.name}`}
+          onClick={() => onEdit(card)}
+        >
+          <i className="fas fa-edit"></i>
+        </Button>
+      </td>
     </tr>
   );
 
@@ -52,13 +61,14 @@ export const CardsTable: React.FC<CardsTableProps> = ({ cards }) => {
           <th>Últimos 4</th>
           <th>Corte</th>
           <th>Cupo</th>
+          <th>Acciones</th>
         </tr>
       </thead>
       <tbody>
         {creditCards.map(row)}
         {accounts.length > 0 && (
           <tr>
-            <th colSpan={5}>CUENTAS</th>
+            <th colSpan={6}>CUENTAS</th>
           </tr>
         )}
         {accounts.map(row)}

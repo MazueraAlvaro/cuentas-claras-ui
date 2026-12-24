@@ -2,8 +2,10 @@ import React, { useEffect, useState } from "react";
 import { Alert, Button, Card, Form, Spinner } from "react-bootstrap";
 import { useCardsStore } from "../../stores/cards.store";
 import { CardsTable } from "./CardsTable";
+import { UpsertCard } from "./UpsertCard";
+import { CreditCard } from "../../interfaces/creditCard.interface";
 
-// Creating, editing and hiding are not built yet.
+// Hiding and restoring are not built yet.
 const notWired = () => {};
 
 export const Cards: React.FC = () => {
@@ -12,6 +14,16 @@ export const Cards: React.FC = () => {
   const loadCards = useCardsStore((state) => state.loadCards);
   const reset = useCardsStore((state) => state.reset);
   const [showArchived, setShowArchived] = useState(false);
+  const [showUpsert, setShowUpsert] = useState(false);
+  // Kept after closing so the dialog does not change while it fades out.
+  const [editing, setEditing] = useState<CreditCard>();
+
+  const openUpsert = (card?: CreditCard) => {
+    // Whatever failed before has nothing to do with what is about to be saved.
+    useCardsStore.setState({ error: null });
+    setEditing(card);
+    setShowUpsert(true);
+  };
 
   useEffect(() => {
     loadCards(showArchived);
@@ -44,7 +56,7 @@ export const Cards: React.FC = () => {
     ) : (
       <CardsTable
         cards={shown}
-        onEdit={notWired}
+        onEdit={openUpsert}
         onToggleArchived={notWired}
       />
     );
@@ -60,11 +72,21 @@ export const Cards: React.FC = () => {
       {error && <Alert variant="danger">{error}</Alert>}
 
       <Card className="mb-4">
-        <Card.Header>
+        <Card.Header className="d-flex justify-content-between">
           <Card.Title className="m-0">
             <i className="fas fa-credit-card me-1"></i>
             Tarjetas
           </Card.Title>
+          {/* Clearing the error before the first answer would hide the retry. */}
+          <Button
+            variant="success"
+            size="sm"
+            disabled={cards === null}
+            onClick={() => openUpsert()}
+          >
+            <i className="fas fa-plus me-1"></i>
+            Nueva
+          </Button>
         </Card.Header>
         <Card.Body>
           {content()}
@@ -77,6 +99,11 @@ export const Cards: React.FC = () => {
           />
         </Card.Body>
       </Card>
+      <UpsertCard
+        card={editing}
+        show={showUpsert}
+        onHide={() => setShowUpsert(false)}
+      />
     </>
   );
 };

@@ -1,5 +1,12 @@
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+} from "@testing-library/react";
 import axios from "axios";
 import { Cards } from "./Cards";
 import { useCardsStore } from "../../stores/cards.store";
@@ -11,6 +18,8 @@ jest.mock("axios", () => ({
 }));
 
 const get = axios.get as unknown as jest.Mock;
+const post = axios.post as unknown as jest.Mock;
+const patch = axios.patch as unknown as jest.Mock;
 
 const card = (over: Partial<CreditCard>): CreditCard => ({
   id: 1,
@@ -66,6 +75,8 @@ const cellsOf = (name: string) => within(rowOf(name)).getAllByRole("cell");
 
 beforeEach(() => {
   get.mockReset();
+  post.mockReset().mockResolvedValue({});
+  patch.mockReset().mockResolvedValue({});
   useCardsStore.getState().reset();
 });
 
@@ -168,4 +179,263 @@ it("forgets the list on leaving, so the next visit starts unfiltered", async () 
   view.unmount();
 
   expect(useCardsStore.getState().cards).toBeNull();
+});
+
+const openNew = async () => {
+  await screen.findByText("VISA BdO");
+  fireEvent.click(screen.getByRole("button", { name: "Nueva" }));
+  return screen.getByRole("dialog");
+};
+
+const openEdit = async (name: string) => {
+  await screen.findByText(name);
+  fireEvent.click(screen.getByRole("button", { name: `Editar ${name}` }));
+  return screen.getByRole("dialog");
+};
+
+const field = (label: string) => screen.getByLabelText(label);
+
+const type = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } });
+
+const fillIn = (values: Record<string, string>) =>
+  Object.entries(values).forEach(([label, value]) => type(label, value));
+
+const newCard = {
+  Nombre: "MASTER nueva",
+  Banco: "Davivienda",
+  Franquicia: "mastercard",
+  "Últimos 4": "0042",
+  Cupo: "5000000",
+  "Día de corte": "25",
+};
+
+const saveButton = () => screen.getByRole("button", { name: "Guardar" });
+
+const save = () => fireEvent.click(saveButton());
+
+const closed = () =>
+  waitForElementToBeRemoved(() => screen.queryByRole("dialog"));
+
+it("creates a card with what was typed, then closes and reads the list again", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await openNew();
+
+  fillIn(newCard);
+  serve([visa, card({ id: 9, name: "MASTER nueva" })]);
+  save();
+
+  await closed();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][0]).toMatch(/\/api\/transactions\/credit-cards$/);
+  expect(post.mock.calls[0][1]).toStrictEqual({
+    name: "MASTER nueva",
+    bank: "Davivienda",
+    franchise: "mastercard",
+    lastDigits: "0042",
+    limit: 5000000,
+    closingDay: 25,
+    isAccount: false,
+  });
+  expect(await screen.findByText("MASTER nueva")).toBeInTheDocument();
+});
+
+it("creates an account with no closing day field, sending one the API accepts", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await openNew();
+  // A value the API would reject, left behind in the field about to be hidden.
+  fillIn({ ...newCard, "Día de corte": "45" });
+
+  fireEvent.click(field("Es una cuenta"));
+  expect(screen.queryByLabelText("Día de corte")).not.toBeInTheDocument();
+  save();
+
+  await closed();
+  expect(post.mock.calls[0][1]).toMatchObject({
+    isAccount: true,
+    closingDay: 1,
+  });
+});
+
+it("edits a card starting from its stored values", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await openEdit("VISA BdO");
+
+  expect(field("Nombre")).toHaveValue("VISA BdO");
+  expect(field("Banco")).toHaveValue("Banco de Occidente");
+  expect(field("Franquicia")).toHaveValue("visa");
+  expect(field("Últimos 4")).toHaveValue("0914");
+  expect(field("Cupo")).toHaveValue(18003000);
+  expect(field("Día de corte")).toHaveValue(16);
+  expect(field("Es una cuenta")).not.toBeChecked();
+
+  type("Últimos 4", "7788");
+  save();
+
+  await closed();
+  expect(post).not.toHaveBeenCalled();
+  expect(patch.mock.calls[0][0]).toMatch(/\/credit-cards\/1$/);
+  expect(patch.mock.calls[0][1]).toStrictEqual({
+    name: "VISA BdO",
+    bank: "Banco de Occidente",
+    franchise: "visa",
+    lastDigits: "7788",
+    limit: 18003000,
+    closingDay: 16,
+    isAccount: false,
+  });
+});
+
+it("leaves the stored closing day alone when an account is edited", async () => {
+  serve([visa, savings]);
+  render(<Cards />);
+  await openEdit("Ahorros Bancolombia");
+
+  expect(field("Es una cuenta")).toBeChecked();
+  expect(screen.queryByLabelText("Día de corte")).not.toBeInTheDocument();
+
+  type("Nombre", "Ahorros");
+  save();
+
+  await closed();
+  // A PATCH that does not mention closingDay keeps the stored 30.
+  expect(patch.mock.calls[0][1]).toMatchObject({
+    name: "Ahorros",
+    isAccount: true,
+  });
+  expect(patch.mock.calls[0][1]).not.toHaveProperty("closingDay");
+});
+
+it.each([
+  ["Día de corte", "", "Requerido"],
+  ["Día de corte", "0", "Mínimo 1"],
+  ["Día de corte", "32", "Máximo 31"],
+  ["Día de corte", "15.5", "Debe ser un número entero"],
+  ["Cupo", "", "Requerido"],
+  ["Cupo", "-1", "Mínimo 0"],
+  ["Cupo", "1000.5", "Debe ser un número entero"],
+])("does not send %s = '%s'", async (label, value, message) => {
+  serve([visa]);
+  render(<Cards />);
+  await openNew();
+  fillIn({ ...newCard, [label]: value });
+
+  save();
+
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["1", "0"],
+  ["31", "1"],
+])("sends closing day %s and limit %s", async (closingDay, limit) => {
+  serve([visa]);
+  render(<Cards />);
+  await openNew();
+  fillIn({ ...newCard, "Día de corte": closingDay, Cupo: limit });
+
+  save();
+
+  await closed();
+  expect(post.mock.calls[0][1]).toMatchObject({
+    closingDay: Number(closingDay),
+    limit: Number(limit),
+  });
+});
+
+it("keeps the dialog open when saving fails, with the error on the page behind it", async () => {
+  serve([visa]);
+  post.mockRejectedValue(new Error("down"));
+  render(<Cards />);
+  const dialog = await openNew();
+  fillIn(newCard);
+
+  save();
+
+  const message = await screen.findByText("No se pudo crear la tarjeta.");
+  expect(dialog).not.toContainElement(message);
+  expect(dialog).toBeInTheDocument();
+  expect(field("Nombre")).toHaveValue("MASTER nueva");
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+});
+
+it("closes the dialog when the save worked but reading the list again did not", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await openNew();
+  fillIn(newCard);
+  get.mockRejectedValue(new Error("down"));
+
+  save();
+
+  await closed();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "No se pudieron consultar tus tarjetas."
+  );
+});
+
+it("does not create the card twice on a second click", async () => {
+  serve([visa]);
+  let answer = () => {};
+  post.mockReturnValue(
+    new Promise<void>((resolve) => {
+      answer = resolve;
+    })
+  );
+  render(<Cards />);
+  await openNew();
+  fillIn(newCard);
+
+  save();
+  await waitFor(() => expect(saveButton()).toBeDisabled());
+  save();
+  answer();
+
+  await closed();
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["new", openNew],
+  ["edit", () => openEdit("VISA BdO")],
+])("drops an old error when the %s dialog opens", async (_name, open) => {
+  serve([visa]);
+  render(<Cards />);
+  await screen.findByText("VISA BdO");
+  get.mockRejectedValue(new Error("down"));
+  showHidden();
+  await screen.findByRole("alert");
+
+  await open();
+
+  expect(
+    screen.queryByText(/No se pudieron consultar/)
+  ).not.toBeInTheDocument();
+});
+
+it("starts an empty form after cancelling an edit", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await openEdit("VISA BdO");
+  type("Nombre", "a medias");
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await closed();
+
+  await openNew();
+
+  expect(field("Nombre")).toHaveValue("");
+  expect(field("Día de corte")).toHaveValue(null);
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it("offers no new card until the list is known", async () => {
+  get.mockRejectedValue(new Error("down"));
+  render(<Cards />);
+  await screen.findByRole("button", { name: "Reintentar" });
+
+  expect(screen.getByRole("button", { name: "Nueva" })).toBeDisabled();
 });
