@@ -347,20 +347,117 @@ it.each([
   });
 });
 
-it("keeps the dialog open when saving fails, with the error on the page behind it", async () => {
+it.each([
+  ["new", openNew, post, "No se pudo crear la tarjeta."],
+  [
+    "edit",
+    () => openEdit("VISA BdO"),
+    patch,
+    "No se pudo guardar la tarjeta.",
+  ],
+])(
+  "keeps the %s dialog open when saving fails, showing the failure inside it",
+  async (_name, open, request, failure) => {
+    serve([visa]);
+    request.mockRejectedValue(new Error("down"));
+    render(<Cards />);
+    const dialog = await open();
+    fillIn(newCard);
+
+    save();
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(failure);
+    // Said once, not repeated on the page behind.
+    expect(screen.getAllByText(failure)).toHaveLength(1);
+    expect(field("Nombre")).toHaveValue("MASTER nueva");
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+  }
+);
+
+it("forgets the failure once a retry works", async () => {
+  serve([visa]);
+  post.mockRejectedValueOnce(new Error("down"));
+  render(<Cards />);
+  const dialog = await openNew();
+  fillIn(newCard);
+  save();
+  await within(dialog).findByRole("alert");
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+
+  save();
+
+  await closed();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("does not carry a failure over to the next dialog", async () => {
   serve([visa]);
   post.mockRejectedValue(new Error("down"));
   render(<Cards />);
   const dialog = await openNew();
   fillIn(newCard);
+  save();
+  await within(dialog).findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await closed();
+
+  await openNew();
+
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("reports on the page a save that fails after the dialog was cancelled", async () => {
+  serve([visa]);
+  let fail = () => {};
+  post.mockReturnValue(
+    new Promise<void>((_resolve, reject) => {
+      fail = () => reject(new Error("down"));
+    })
+  );
+  render(<Cards />);
+  await openNew();
+  fillIn(newCard);
+  save();
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await closed();
+
+  fail();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "No se pudo crear la tarjeta."
+  );
+});
+
+it.each(["Nombre", "Banco", "Últimos 4"])(
+  "does not save a blank %s",
+  async (label) => {
+    serve([visa]);
+    render(<Cards />);
+    await openNew();
+    fillIn({ ...newCard, [label]: "   " });
+
+    save();
+
+    expect(await screen.findByText("Requerido")).toBeInTheDocument();
+    expect(field(label)).toHaveClass("is-invalid");
+    expect(post).not.toHaveBeenCalled();
+  }
+);
+
+it("saves without a franchise, and without stray spaces", async () => {
+  serve([visa]);
+  render(<Cards />);
+  await openNew();
+  fillIn({ ...newCard, Nombre: " Ahorros ", Franquicia: "" });
 
   save();
 
-  const message = await screen.findByText("No se pudo crear la tarjeta.");
-  expect(dialog).not.toContainElement(message);
-  expect(dialog).toBeInTheDocument();
-  expect(field("Nombre")).toHaveValue("MASTER nueva");
-  await waitFor(() => expect(saveButton()).toBeEnabled());
+  await closed();
+  expect(post.mock.calls[0][1]).toMatchObject({
+    name: "Ahorros",
+    franchise: "",
+  });
 });
 
 it("closes the dialog when the save worked but reading the list again did not", async () => {

@@ -23,8 +23,14 @@ interface CardFormProps {
 const wholeNumber = () =>
   Yup.number().integer("Debe ser un número entero").required("Requerido");
 
-// The API takes any text, empty included, so only the numbers have rules.
+const requiredText = () => Yup.string().trim().required("Requerido");
+
+// The API takes empty text, but a card nobody can tell apart is useless. The
+// franchise is left optional: a savings account has none.
 const cardFormSchema = Yup.object().shape({
+  name: requiredText(),
+  bank: requiredText(),
+  lastDigits: requiredText(),
   limit: wholeNumber().min(0, "Mínimo 0"),
   // Hidden for an account, so whatever was typed there must not block it.
   closingDay: Yup.mixed().when("isAccount", {
@@ -95,7 +101,11 @@ export const CardForm: React.FC<CardFormProps> = ({ card, onSubmit }) => {
                   value={values[name]}
                   onChange={handleChange}
                   autoComplete="off"
+                  isInvalid={!!errors[name]}
                 />
+                <Form.Control.Feedback type="invalid">
+                  {errors[name]}
+                </Form.Control.Feedback>
               </Col>
             </Form.Group>
           ))}

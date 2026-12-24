@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Button, Modal } from "react-bootstrap";
+import React, { useRef, useState } from "react";
+import { Alert, Button, Modal } from "react-bootstrap";
 import { CardForm, CardFormValues } from "../CardForm";
 import { CreditCard } from "../../../interfaces/creditCard.interface";
 import { useCardsStore } from "../../../stores/cards.store";
@@ -19,33 +19,59 @@ export const UpsertCard: React.FC<UpsertCardProps> = ({
   const updateCard = useCardsStore((state) => state.updateCard);
   // A second click while the first save is on its way would create two cards.
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Tells a save that answers late that its dialog is no longer there.
+  const dismissals = useRef(0);
+
+  const close = () => {
+    dismissals.current++;
+    setFailure(null);
+    onHide();
+  };
 
   const handleOnSubmit = async (values: CardFormValues) => {
-    const { closingDay, limit, ...rest } = values;
-    const data = { ...rest, limit: Number(limit) };
+    const data = {
+      name: values.name.trim(),
+      bank: values.bank.trim(),
+      franchise: values.franchise.trim(),
+      lastDigits: values.lastDigits.trim(),
+      limit: Number(values.limit),
+      isAccount: values.isAccount,
+    };
+    const closingDay = Number(values.closingDay);
+    const openedAt = dismissals.current;
 
+    setFailure(null);
     setSaving(true);
     const saved = card
       ? // An account's form does not show the closing day, so editing one
         // leaves the stored value alone.
         await updateCard(card.id, {
           ...data,
-          ...(!values.isAccount && { closingDay: Number(closingDay) }),
+          ...(!values.isAccount && { closingDay }),
         })
       : // The API requires a closing day even from an account, which has none.
         await createCard({
           ...data,
-          closingDay: values.isAccount ? 1 : Number(closingDay),
+          closingDay: values.isAccount ? 1 : closingDay,
         });
     setSaving(false);
 
-    if (saved) onHide();
+    // With the dialog gone, the page is where the outcome has to show.
+    if (openedAt !== dismissals.current) return;
+    if (saved) {
+      close();
+    } else {
+      // Moved in here: behind the backdrop it is easy to miss.
+      setFailure(useCardsStore.getState().error);
+      useCardsStore.setState({ error: null });
+    }
   };
 
   return (
     <Modal
       show={show}
-      onHide={onHide}
+      onHide={close}
       backdrop="static"
       keyboard={false}
       aria-labelledby="upsert-card-title"
@@ -60,7 +86,12 @@ export const UpsertCard: React.FC<UpsertCardProps> = ({
         <CardForm card={card} onSubmit={handleOnSubmit} />
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="secondary" onClick={onHide}>
+        {failure && (
+          <Alert variant="danger" className="w-100">
+            {failure}
+          </Alert>
+        )}
+        <Button variant="secondary" onClick={close}>
           Cancelar
         </Button>
         <Button
