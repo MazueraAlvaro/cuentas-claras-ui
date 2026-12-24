@@ -25,12 +25,26 @@ export const UpsertIncome: React.FC<UpsertIncomeProps> = ({
     setShow(false);
   };
   const handleOnSubmit = (values: IncomeInitialValues) => {
-    const data = {
+    // The API runs ValidationPipe without transform, so "6" from a select is
+    // rejected by @IsInt. Every numeric select is converted here, and "" means
+    // "no value" rather than zero.
+    const toId = (value: number | "") =>
+      value === "" ? null : parseInt(value.toString(), 10);
+
+    const data: Record<string, unknown> = {
       ...values,
       incomeType: parseInt(values.incomeType.toString()),
       startAt: values.startAt === "" ? null : values.startAt,
       endAt: values.endAt === "" ? null : values.endAt,
+      anchorMonth: toId(values.anchorMonth),
     };
+
+    // frequency is NOT NULL with a server-side default, so an unset value is
+    // left out of the payload instead of being sent as "" or null, which would
+    // fail at validation or at the database.
+    if (values.frequency === "") {
+      delete data.frequency;
+    }
 
     const url = `${env?.REACT_APP_API_URL}/api/incomes${
       income ? "/" + income.id : ""
