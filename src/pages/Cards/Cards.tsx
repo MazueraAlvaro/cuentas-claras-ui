@@ -65,7 +65,7 @@ const findWarning = async (card: CreditCard): Promise<HideWarning> => {
       )
       .forEach((expense) =>
         notes.push(
-          `«${expense.name}» se seguirá proyectando cada mes. Si ya no vas a pagarla, dale de baja en Gastos.`
+          `«${expense.name}» se seguirá proyectando. Si ya no vas a pagarla, dale de baja en Gastos.`
         )
       );
   }

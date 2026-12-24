@@ -571,7 +571,7 @@ const payment: Partial<Expense> = {
 const paymentWarning =
   /Todavía tiene un pago declarado este mes por \$\s1\.250\.000\. Esconderla no lo cancela\./;
 const expenseWarning =
-  "«Pago VISA BdO» se seguirá proyectando cada mes. Si ya no vas a pagarla, dale de baja en Gastos.";
+  "«Pago VISA BdO» se seguirá proyectando. Si ya no vas a pagarla, dale de baja en Gastos.";
 
 const confirmHide = () =>
   fireEvent.click(screen.getByRole("button", { name: "Ocultar" }));
