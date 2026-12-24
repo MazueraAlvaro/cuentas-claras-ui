@@ -33,13 +33,18 @@ const findWarning = async (card: CreditCard): Promise<HideWarning> => {
     axios.get<Expense[]>(`${env?.REACT_APP_API_URL}/api/expenses`),
   ]);
   const notes: string[] = [];
+  // A 200 can still carry something else, such as a proxy's error page.
+  const payments =
+    budget.status === "fulfilled"
+      ? budget.value.data?.cardPayments
+      : undefined;
+  const declared =
+    expenses.status === "fulfilled" ? expenses.value.data : undefined;
 
-  if (budget.status === "rejected") {
+  if (!Array.isArray(payments)) {
     notes.push("No se pudo comprobar si tiene un pago declarado este mes.");
   } else {
-    const payment = budget.value.data.cardPayments.find(
-      (p) => p.creditCardId === card.id
-    );
+    const payment = payments.find((p) => p.creditCardId === card.id);
     if (payment && payment.amount > 0) {
       notes.push(
         `Todavía tiene un pago declarado este mes por ${currencyFormat(
@@ -49,10 +54,10 @@ const findWarning = async (card: CreditCard): Promise<HideWarning> => {
     }
   }
 
-  if (expenses.status === "rejected") {
+  if (!Array.isArray(declared)) {
     notes.push("No se pudo comprobar si hay un gasto que la paga.");
   } else {
-    expenses.value.data
+    declared
       .filter(
         (expense) =>
           expense.paymentForCreditCardId === card.id &&
@@ -90,8 +95,12 @@ export const Cards: React.FC = () => {
     }
 
     setChecking(true);
-    const found = await findWarning(card);
-    setChecking(false);
+    let found: HideWarning;
+    try {
+      found = await findWarning(card);
+    } finally {
+      setChecking(false);
+    }
 
     if (found.notes.length === 0) {
       setArchived(card.id, true);

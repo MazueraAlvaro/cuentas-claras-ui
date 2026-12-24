@@ -13,6 +13,7 @@ import { useCardsStore } from "../../stores/cards.store";
 import { CreditCard } from "../../interfaces/creditCard.interface";
 import { Expense } from "../../interfaces/expenses.interface";
 import { Frequency } from "../../interfaces/frequency.enum";
+import { getDateFormatToApi } from "../../utils/date-format";
 
 jest.mock("axios", () => ({
   __esModule: true,
@@ -658,6 +659,7 @@ it("hides without asking when nothing would be left behind", async () => {
 
 it.each<[string, Partial<Expense>]>([
   ["has ended", { endAt: "2020-01-31" }],
+  ["ends this month", { endAt: `${getDateFormatToApi(new Date())}-28` }],
   ["happens only once", { frequency: Frequency.ONE_TIME }],
   ["is left out of the projection", { projectable: false }],
 ])("does not warn about an expense that %s", async (_why, over) => {
@@ -700,6 +702,58 @@ it.each([
     confirmHide();
     await closed();
     await hiddenWith(true);
+  }
+);
+
+it("warns about an expense that does not say whether it is projected", async () => {
+  const { projectable, ...unsaid } = payment;
+  serve([visa], { expenses: [unsaid] });
+  render(<Cards />);
+
+  await hide();
+
+  expect(await screen.findByRole("dialog")).toHaveTextContent(expenseWarning);
+});
+
+const proxyPage = "<html>502 Bad Gateway</html>";
+
+it.each<[string, unknown, string]>([
+  [
+    "/api/budget/",
+    {},
+    "No se pudo comprobar si tiene un pago declarado este mes.",
+  ],
+  [
+    "/api/budget/",
+    null,
+    "No se pudo comprobar si tiene un pago declarado este mes.",
+  ],
+  [
+    "/api/expenses",
+    proxyPage,
+    "No se pudo comprobar si hay un gasto que la paga.",
+  ],
+])(
+  "treats an unreadable answer from %s (%j) as a failed check",
+  async (route, body, notice) => {
+    serve([visa]);
+    const answer = get.getMockImplementation()!;
+    get.mockImplementation((url: string, config) =>
+      url.includes(route)
+        ? Promise.resolve({ data: body })
+        : answer(url, config)
+    );
+    render(<Cards />);
+
+    await hide();
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent(notice);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await closed();
+    expect(
+      screen.getByRole("button", { name: "Ocultar VISA BdO" })
+    ).toBeEnabled();
+    expect(patch).not.toHaveBeenCalled();
   }
 );
 
