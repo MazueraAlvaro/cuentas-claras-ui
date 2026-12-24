@@ -3,13 +3,15 @@ import { Transaction } from "./transactions.interface";
 export interface CreditCard {
   id: number;
   name: string;
-  limit: number;
-  closingDay: number;
   bank: string;
   franchise: string;
   lastDigits: string;
-  transactions: Transaction[];
-  totalAmount: number;
+  limit: number;
+  closingDay: number;
+  isAccount: boolean;
+  archivedAt: string | null;
+  transactions?: Transaction[];
+  totalAmount?: number;
 }
 
 export interface CreditCardResponse {
@@ -19,15 +21,14 @@ export interface CreditCardResponse {
 
 export interface CreateCreditCardDTO {
   name: string;
+  bank: string;
+  franchise: string;
+  lastDigits: string;
   limit: number;
   closingDay: number;
-  dueDay: number;
-  userId: number;
+  isAccount?: boolean;
 }
 
-export interface UpdateCreditCardDTO {
-  name?: string;
-  limit?: number;
-  closingDay?: number;
-  dueDay?: number;
-}
+export type UpdateCreditCardDTO = Partial<CreateCreditCardDTO> & {
+  archived?: boolean;
+};

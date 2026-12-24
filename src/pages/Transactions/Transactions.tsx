@@ -128,6 +128,9 @@ export const Transactions: React.FC = () => {
     setSelectedCard(card);
   };
 
+  // A hidden card keeps its history but takes no new charges.
+  const canRegisterCharge = !!selectedCard && !selectedCard.archivedAt;
+
   const handleTransactionUpdate = (updatedTransaction: Transaction) => {
     retrieveTransactions(fromDate, toDate);
   };
@@ -193,10 +196,15 @@ export const Transactions: React.FC = () => {
                       {card.name} *{card.lastDigits}
                     </span>
                     {getFranchiseIcon(card.franchise)}
-                    <span className="d-block mt-2">{card.bank}</span>
+                    <span className="d-block mt-2">
+                      {card.bank}
+                      {card.archivedAt && (
+                        <span className="badge bg-secondary ms-2">Oculta</span>
+                      )}
+                    </span>
                     <div>
                       <span className="fs-4 fw-bold float-end">
-                        {currencyFormat(card.totalAmount)}
+                        {currencyFormat(card.totalAmount ?? 0)}
                       </span>
                     </div>
                   </Card.Body>
@@ -252,16 +260,18 @@ export const Transactions: React.FC = () => {
             <i className="fas fa-table me-1"></i>
             Transacciones
           </Card.Title>
-          <div>
-            <Button
-              variant="success"
-              size="sm"
-              onClick={() => setShowTransactionForm(true)}
-            >
-              <i className="fas fa-plus me-1"></i>
-              Crear
-            </Button>
-          </div>
+          {canRegisterCharge && (
+            <div>
+              <Button
+                variant="success"
+                size="sm"
+                onClick={() => setShowTransactionForm(true)}
+              >
+                <i className="fas fa-plus me-1"></i>
+                Crear
+              </Button>
+            </div>
+          )}
         </Card.Header>
         <Card.Body>
           <TransactionsTable
@@ -271,7 +281,7 @@ export const Transactions: React.FC = () => {
           />
         </Card.Body>
       </Card>
-      {showTransactionForm && (
+      {showTransactionForm && canRegisterCharge && (
         <TransactionForm
           show={showTransactionForm}
           transaction={null}
