@@ -196,7 +196,7 @@ export const Transactions: React.FC = () => {
                     <span className="d-block mt-2">{card.bank}</span>
                     <div>
                       <span className="fs-4 fw-bold float-end">
-                        {currencyFormat(card.totalAmount)}
+                        {currencyFormat(card.totalAmount ?? 0)}
                       </span>
                     </div>
                   </Card.Body>
