@@ -487,7 +487,7 @@ it("closes the dialog when the save worked but reading the list again did not", 
 
   await closed();
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "No se pudieron consultar tus tarjetas."
+    "Se guardó, pero no se pudo actualizar la lista."
   );
 });
 

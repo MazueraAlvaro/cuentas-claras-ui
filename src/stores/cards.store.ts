@@ -28,6 +28,9 @@ let latestLoad = 0;
 // The reload after a change must ask for the same list the screen is showing.
 let showingArchived = false;
 
+const LOAD_ERROR =
+  "No se pudieron consultar tus tarjetas. Puede que el servidor no esté disponible.";
+
 export const useCardsStore = create<CardsStore>((set, get) => {
   // True once the API has accepted the change, even if reading the list again
   // fails: answering false would invite a retry that creates the card twice.
@@ -43,6 +46,10 @@ export const useCardsStore = create<CardsStore>((set, get) => {
       return false;
     }
     await get().loadCards(showingArchived);
+    // "Could not read your cards" alone would read as "it was not saved".
+    if (get().error === LOAD_ERROR) {
+      set({ error: "Se guardó, pero no se pudo actualizar la lista." });
+    }
     return true;
   };
 
@@ -62,10 +69,7 @@ export const useCardsStore = create<CardsStore>((set, get) => {
         if (load === latestLoad) set({ cards: data, error: null });
       } catch {
         if (load === latestLoad) {
-          set({
-            error:
-              "No se pudieron consultar tus tarjetas. Puede que el servidor no esté disponible.",
-          });
+          set({ error: LOAD_ERROR });
         }
       }
     },

@@ -128,7 +128,9 @@ it("reports success when the change is saved but the reload fails", async () => 
   await expect(useCardsStore.getState().createCard(dto)).resolves.toBe(true);
 
   expect(useCardsStore.getState().cards).toEqual([card]);
-  expect(useCardsStore.getState().error).toMatch(/No se pudieron consultar/);
+  expect(useCardsStore.getState().error).toBe(
+    "Se guardó, pero no se pudo actualizar la lista."
+  );
 });
 
 it.each([
